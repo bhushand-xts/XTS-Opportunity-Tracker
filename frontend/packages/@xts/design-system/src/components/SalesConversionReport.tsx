@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Skeleton } from "./ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "./ui/table";
+import { filterReportRows, ReportSearch } from "./ReportFilters";
 import { useAuth } from "@/lib/auth";
 import { useSetPageTitle } from "@/lib/pageTitle";
 import { downloadExcel, downloadPdf, type ExportColumn, type ExportTable } from "@/lib/reportExport";
@@ -213,6 +214,7 @@ export function SalesConversionReport() {
 
   const [draft, setDraft] = useState<AppliedFilters>({ range: "this_year", startDate: "", endDate: "", ownerIds: [] });
   const [applied, setApplied] = useState<AppliedFilters>(draft);
+  const [search, setSearch] = useState("");
 
   const opportunities = useMemo(
     () => (data?.opportunities ?? []).filter((opportunity) => opportunity.isActive !== false),
@@ -239,7 +241,7 @@ export function SalesConversionReport() {
 
   const period = resolveRange(applied);
 
-  const rows = useMemo<OwnerRow[]>(() => {
+  const allRows = useMemo<OwnerRow[]>(() => {
     const users = data?.userList ?? [];
     const byOwner = new Map<number, OwnerRow>();
     for (const opportunity of opportunities) {
@@ -268,6 +270,9 @@ export function SalesConversionReport() {
     // period is derived from `applied`, so `applied` covers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opportunities, data, applied]);
+
+  // Live search narrows the grid, its totals and the downloads together.
+  const rows = useMemo(() => filterReportRows(allRows, search, (row) => row.owner), [allRows, search]);
 
   const totals = rows.reduce(
     (sum, row) => ({
@@ -387,6 +392,9 @@ export function SalesConversionReport() {
         <div className="flex flex-wrap items-center gap-2 px-6 py-3.5" style={CARD_HEADER_STYLE}>
           <Table2 className="size-5 shrink-0 text-primary" strokeWidth={2.5} fill="currentColor" fillOpacity={0.2} />
           <h2 className="flex-1 text-[15px] font-semibold tracking-tight text-foreground">Owner-wise Sales Conversion</h2>
+          <div className="mr-2 w-full sm:w-auto">
+            <ReportSearch value={search} onChange={setSearch} placeholder="Search owner" />
+          </div>
           <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <CalendarRange className="size-3.5" />
             {formatDate(period.start)} – {formatDate(period.end)}
@@ -438,12 +446,12 @@ export function SalesConversionReport() {
               <TableRow className="bg-muted/50">
                 <TableHead className="w-16 pl-6">Sr. No.</TableHead>
                 <TableHead>Owner</TableHead>
-                <TableHead className="text-right">Total Opportunities</TableHead>
-                <TableHead className="text-right">Open</TableHead>
-                <TableHead className="text-right">Won</TableHead>
-                <TableHead className="text-right">Lost</TableHead>
-                <TableHead className="text-right">No-Bid / Declined</TableHead>
-                <TableHead className="pr-6 text-right">Conversion %</TableHead>
+                <TableHead className="text-center">Total Opportunities</TableHead>
+                <TableHead className="text-center">Open</TableHead>
+                <TableHead className="text-center">Won</TableHead>
+                <TableHead className="text-center">Lost</TableHead>
+                <TableHead className="text-center">No-Bid / Declined</TableHead>
+                <TableHead className="pr-6 text-center">Conversion %</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -451,13 +459,13 @@ export function SalesConversionReport() {
                 <TableRow key={row.ownerId}>
                   <TableCell className="pl-6 text-muted-foreground">{index + 1}</TableCell>
                   <TableCell className="font-medium">{row.owner}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.total}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.open}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.won}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.lost}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.declined}</TableCell>
+                  <TableCell className="text-center tabular-nums">{row.total}</TableCell>
+                  <TableCell className="text-center tabular-nums">{row.open}</TableCell>
+                  <TableCell className="text-center tabular-nums">{row.won}</TableCell>
+                  <TableCell className="text-center tabular-nums">{row.lost}</TableCell>
+                  <TableCell className="text-center tabular-nums">{row.declined}</TableCell>
                   <TableCell
-                    className="pr-6 text-right font-semibold tabular-nums"
+                    className="pr-6 text-center font-semibold tabular-nums"
                     title={row.won + row.lost ? undefined : "No won or lost opportunities yet"}
                   >
                     {formatPercent(conversionPercent(row.won, row.lost))}
@@ -469,12 +477,12 @@ export function SalesConversionReport() {
               <TableRow>
                 <TableCell className="pl-6" />
                 <TableCell className="font-semibold">Total</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{totals.total}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{totals.open}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{totals.won}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{totals.lost}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{totals.declined}</TableCell>
-                <TableCell className="pr-6 text-right font-semibold tabular-nums">
+                <TableCell className="text-center font-semibold tabular-nums">{totals.total}</TableCell>
+                <TableCell className="text-center font-semibold tabular-nums">{totals.open}</TableCell>
+                <TableCell className="text-center font-semibold tabular-nums">{totals.won}</TableCell>
+                <TableCell className="text-center font-semibold tabular-nums">{totals.lost}</TableCell>
+                <TableCell className="text-center font-semibold tabular-nums">{totals.declined}</TableCell>
+                <TableCell className="pr-6 text-center font-semibold tabular-nums">
                   {formatPercent(conversionPercent(totals.won, totals.lost))}
                 </TableCell>
               </TableRow>

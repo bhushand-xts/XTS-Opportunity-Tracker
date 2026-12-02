@@ -19,6 +19,9 @@ import { ReviewActions } from './ReviewActions';
 import { DocumentDownload } from './DocumentDownload';
 import { OpportunityProgress } from './OpportunityProgress';
 import { SavedEstimationBreakdown } from './SavedEstimationBreakdown';
+import { RichTextContent } from './RichTextContent';
+import { scopePlainText } from '../lib/richText';
+import { DownloadOpportunityReport } from './DownloadOpportunityReport';
 
 const STATUS_BADGE_VARIANT: Record<OpportunityState, BadgeProps['variant']> = {
   PREPARATION_PENDING: 'muted', IN_PROGRESS: 'info', SALES_REVIEW: 'warning', GATE1_PENDING: 'warning', GATE1_GO: 'success', SALES_REJECTED: 'critical', GATE1_NO_GO: 'critical',
@@ -90,23 +93,23 @@ function SolicitationPanel({ opportunity: o }: { opportunity: OpportunityDetail 
     <Panel title="Procurement reference" tone="indigo" accentIcon><Values values={[
       ['Solicitation / reference number', s.reference], ['Issuing agency / department', s.issuingAgency], ['Procurement contact', s.procurementContact], ['Submission method', s.submissionMethod], ...(f.rfp.type === 'QUESTIONNAIRE' ? [['Contract term', s.contractTerm], ['Incumbent vendor', s.incumbentVendor], ['Pre-bid meeting', s.preBidMeeting]] as [string, string][] : []), ['Source document', f.rfp.source ? <DocumentDownload document={f.rfp.source} opportunityId={o.id} /> : undefined],
     ]} /></Panel><div className="mt-4"><Panel title="Important dates & context" tone="amber" icon={CalendarClock} accentIcon><Values values={[
-      ['Questions due', d.questionsDue], ['Submission deadline', d.submissionDeadline],
+      ['RFP Questions due', d.questionsDue], ['Proposal Submission deadline', d.submissionDeadline],
     ]} /></Panel></div>{f.rfp.type === 'GENERIC' && <div className="mt-4"><Panel title="Proposal format & sections" tone="teal" icon={FileText} accentIcon><Values values={[
-      ['Submission format', f.rfp.submissionFormat === 'TECHNICAL_COST' ? 'Technical + Cost volumes' : 'Single combined proposal'], ['Evaluation basis', f.rfp.evaluation],
+      ['Evaluation basis', f.rfp.evaluation],
     ]} /><div className="mt-3"><h4 className="text-sm font-semibold">Required proposal sections</h4>{f.rfp.sections.length ? <ul className="mt-2 space-y-2 text-sm">{f.rfp.sections.map(section => <li key={section.key} className="flex items-start gap-2"><span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-primary bg-primary text-primary-foreground"><Check className="size-3" aria-hidden="true" /><span className="sr-only">Selected:</span></span><span className="whitespace-pre-wrap break-words">{section.instructions || section.key}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">No proposal sections selected.</p>}</div></Panel></div>}
     {f.rfp.type === 'QUESTIONNAIRE' ? <QuestionViewer questions={f.rfp.questions} /> : <div className="mt-4"><Panel title="Added questions" tone="cyan" icon={HelpCircle} accentIcon>{f.rfp.questions.length ? <ol className="list-decimal space-y-2 pl-5 text-sm">{f.rfp.questions.map(question => <li key={question.id} className="whitespace-pre-wrap break-words">{question.text}</li>)}</ol> : <p className="text-sm text-muted-foreground">No questions added.</p>}</Panel></div>}
   </DetailDrawer>}><Values values={[
-    ['Solicitation / reference number', s.reference], ['Issuing agency / department', s.issuingAgency], ['Submission method', s.submissionMethod], ['Questions due', d.questionsDue], ['Submission deadline', d.submissionDeadline], [f.rfp.type === 'GENERIC' ? 'Proposal sections' : 'Questions', itemsLabel],
+    ['Solicitation / reference number', s.reference], ['Issuing agency / department', s.issuingAgency], ['Submission method', s.submissionMethod], ['RFP Questions due', d.questionsDue], ['Proposal Submission deadline', d.submissionDeadline], [f.rfp.type === 'GENERIC' ? 'Proposal sections' : 'Questions', itemsLabel],
   ]} /></Panel>;
 }
 /** Compact scope card; full summary text plus the styled Alignment/Risks lists (same look as the Scope tab) live in the drawer. */
 function ScopeSummaryPanel({ o }: { o: OpportunityDetail }) {
   const scope = o.scope;
-  return <Panel title="Saved scope summary" tone="rose" accentIcon headerRight={<div className="flex shrink-0 items-center gap-2">
+  return <Panel title="Saved scope summary" tone="rose" accentIcon className="opp-scope-summary" headerRight={<div className="flex shrink-0 items-center gap-2">
     {scope && <DetailDrawer title="Scope & assessment" description="Full scope summary, alignment and risk items as saved.">
-      <Panel title="Scope" tone="violet" icon={ClipboardList} accentIcon><p className="whitespace-pre-wrap break-words text-sm">{scope.summary || 'Not provided'}</p></Panel><div className="mt-4"><ScopeReadOnly scope={scope} /></div>
+      <Panel title="Scope" tone="violet" icon={ClipboardList} accentIcon><RichTextContent value={scope.summary} empty="Not provided" /></Panel><div className="mt-4"><ScopeReadOnly scope={scope} /></div>
     </DetailDrawer>}
-  </div>}>{scope ? <><Values values={[['Scope', scope.summary || 'Not provided']]} /><Values values={[['Alignment', `${scope.alignment.length} item${scope.alignment.length === 1 ? '' : 's'}`], ['Risks', `${scope.risks.length} item${scope.risks.length === 1 ? '' : 's'} · ${scope.risks.filter(item => item.severity === 'HIGH').length} high`]]} /></> : <p className="text-sm">Not provided</p>}</Panel>;
+  </div>}>{scope ? <><Values values={[['Scope', scopePlainText(scope.summary) || 'Not provided']]} /><Values values={[['Alignment', `${scope.alignment.length} item${scope.alignment.length === 1 ? '' : 's'}`], ['Risks', `${scope.risks.length} item${scope.risks.length === 1 ? '' : 's'} · ${scope.risks.filter(item => item.severity === 'HIGH').length} high`]]} /></> : <p className="text-sm">Not provided</p>}</Panel>;
 }
 /** Splits a formatted money string ("₹5,81,564.10") at its last decimal point so the cents can
  * render smaller than the whole-number part — purely a display split of the same formatted value. */
@@ -218,16 +221,28 @@ export function OpportunityDetailsPage({ review = false }: { review?: boolean })
   const [estimationLayout, setEstimationLayout] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     if (!estimationLayout) return;
-    const resize = () => {
+    let frame = 0;
+    const measure = () => {
       const height = Math.max(280, Math.floor(window.innerHeight - Math.max(12, estimationLayout.getBoundingClientRect().top) - 16));
-      estimationLayout.style.setProperty('--opp-estimation-height', `${height}px`);
+      const nextHeight = `${height}px`;
+      if (estimationLayout.style.getPropertyValue('--opp-estimation-height') !== nextHeight) {
+        estimationLayout.style.setProperty('--opp-estimation-height', nextHeight);
+      }
+    };
+    const resize = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
     };
     resize();
-    const observer = new ResizeObserver(resize);
-    const page = estimationLayout.closest('.opp-page');
-    page?.querySelectorAll('.opp-detail-heading, .opp-detail-toolbar').forEach(element => observer.observe(element));
     window.addEventListener('resize', resize);
-    return () => { observer.disconnect(); window.removeEventListener('resize', resize); estimationLayout.style.removeProperty('--opp-estimation-height'); };
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (frame) cancelAnimationFrame(frame);
+      estimationLayout.style.removeProperty('--opp-estimation-height');
+    };
   }, [estimationLayout]);
   const estimationDraft = useRef<(() => Estimation) | null>(null);
   const registerDraft = useCallback((reader: (() => Estimation) | null) => { estimationDraft.current = reader; }, []);
@@ -265,6 +280,7 @@ export function OpportunityDetailsPage({ review = false }: { review?: boolean })
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <DownloadOpportunityReport opportunity={o} />
           {access.edit && o.allowedActions.includes('EDIT') && <Button variant="outline" asChild><Link to={`/opportunity/${o.id}/edit`}><Pencil className="size-3.5" aria-hidden="true" />Edit opportunity</Link></Button>}
         </div>
       </div>

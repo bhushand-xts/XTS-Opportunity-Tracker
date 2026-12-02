@@ -77,16 +77,16 @@ interface BackendOpportunity {
   ownerId: number | null; createdBy?: number | null; assignedTo: number | null; priority: string | null; serviceLine: string | null;
   solicitationNumber: string | null; issuingAgency: string | null; procurementContact: string | null;
   queDueDate: string | null; submissionMethod: string | null; contractTerm: string | null; incumbentVendor: string | null;
-  preBidMeeting: number | null; documentType: string | null; fileName: string | null; filePath: string | null; docSubmissionFormat: string | null;
+  preBidMeeting: number | null; documentType: string | null; fileName: string | null; filePath: string | null;
   evaluationBasis: string | null; opportunityDescription: string | null; leadReceivedDate: string | null;
   proposalDueDate: string | null; estimatedValue: number | null; estimatedValueUsd?: number | null; currencyId: number | null; rfpType: number | null;
-  workflowComment: string | null; workflowReasonCodeId?: number | null; clientName: string | null; accountTypeId?: number | null; industryId?: number | null; accountType: string | null; sector: string | null;
+  workflowComment: string | null; workflowReasonCodeId?: number | null; clientName: string | null; accountTypeId?: number | null; accountType: string | null; industryId?: number | null; sector: string | null;
   website: string | null; city: string | null; state: string | null; country: string | null; streetAddress: string | null;
   contacts: BackendContact[]; proposalQuestions: string[]; proposalQuestionIds: (number | null)[]; proposalQuestionCategories: (string | null)[];
   proposalQuestionnaireTypeIds?: (number | null)[];
 }
 interface BackendClient {
-  clientId: number; clientName: string; accountTypeId?: number | null; industryId?: number | null; accountType: string | null; sector: string | null; website: string | null;
+  clientId: number; clientName: string; accountTypeId?: number | null; accountType: string | null; industryId?: number | null; sector: string | null; website: string | null;
   city: string | null; state: string | null; country: string | null; streetAddress: string | null; contacts: BackendContact[];
 }
 
@@ -133,8 +133,8 @@ function mapContact(contact: BackendContact, id?: string) {
 function mapClient(c: BackendClient): OpportunityClient {
   const [primary, ...additional] = c.contacts ?? [];
   return {
-    id: String(c.clientId), revision: 1, name: c.clientName ?? '', relationship: '', accountTypeId: c.accountTypeId != null ? String(c.accountTypeId) : '',
-    industryId: c.industryId != null ? String(c.industryId) : '', website: c.website ?? '', address: c.streetAddress ?? '', country: c.country ?? '',
+    id: String(c.clientId), revision: 1, name: c.clientName ?? '', relationship: '', accountTypeId: c.accountTypeId != null ? String(c.accountTypeId) : c.accountType ?? '',
+    industryId: c.industryId != null ? String(c.industryId) : c.sector ?? '', website: c.website ?? '', address: c.streetAddress ?? '', country: c.country ?? '',
     stateProvince: c.state ?? '', city: c.city ?? '', streetAddress: c.streetAddress ?? '',
     primaryContact: primary ? mapContact(primary, `${c.clientId}-primary`) : { name: '', title: '', email: '', phone: '', decisionRole: '' },
     additionalContacts: additional.map((contact, index) => mapContact(contact, `${c.clientId}-${index + 1}`)),
@@ -145,7 +145,7 @@ function mapOpportunity(o: BackendOpportunity, directory: DirectoryUser[], curre
   const currentState = state(o);
   const owner = user(o.ownerId, directory);
   const client = o.clientId ? mapClient({
-    clientId: o.clientId, clientName: o.clientName ?? '', accountTypeId: o.accountTypeId, industryId: o.industryId, accountType: o.accountType, sector: o.sector, website: o.website,
+    clientId: o.clientId, clientName: o.clientName ?? '', accountTypeId: o.accountTypeId, accountType: o.accountType, industryId: o.industryId, sector: o.sector, website: o.website,
     city: o.city, state: o.state, country: o.country, streetAddress: o.streetAddress, contacts: o.contacts ?? [],
   }) : null;
   const questions = (o.proposalQuestions ?? []).map((text, index) => ({
@@ -174,7 +174,7 @@ function mapOpportunity(o: BackendOpportunity, directory: DirectoryUser[], curre
       },
       dates: { issueDate: o.leadReceivedDate ?? '', questionsDue: o.queDueDate ?? '', proposalDue: o.proposalDueDate ?? '', submissionDeadline: o.proposalDueDate ?? '', additionalDeadline: '', additionalDeadlineLabel: '' },
       context: { instructions: '', submissionRequirements: '', opportunityOverview: o.opportunityDescription ?? '', scopeOfWork: '', requirements: '', notes: o.workflowComment ?? '' },
-      rfp: { type: rfpType(o.rfpType), questionnaireTypeId: o.rfpType === 1 ? o.proposalQuestionnaireTypeIds?.find((id): id is 1 | 2 => id === 1 || id === 2) ?? null : null, source: o.fileName ? { id: o.filePath ?? o.fileName, name: o.fileName, storagePath: o.filePath ?? undefined, downloadUrl: null } : null, extraction: null, questions: questions.filter(q => q.masterQuestionId === null), sections: questions.filter(q => q.masterQuestionId !== null).map(q => ({ key: String(q.masterQuestionId), instructions: q.text })), submissionFormat: 'TECHNICAL_COST', outputFormat: 'PDF', evaluation: o.evaluationBasis ?? '' },
+      rfp: { type: rfpType(o.rfpType), questionnaireTypeId: o.rfpType === 1 ? o.proposalQuestionnaireTypeIds?.find((id): id is 1 | 2 => id === 1 || id === 2) ?? null : null, source: o.fileName ? { id: o.filePath ?? o.fileName, name: o.fileName, storagePath: o.filePath ?? undefined, downloadUrl: null } : null, extraction: null, questions: questions.filter(q => q.masterQuestionId === null), sections: questions.filter(q => q.masterQuestionId !== null).map(q => ({ key: String(q.masterQuestionId), instructions: q.text })), outputFormat: 'PDF', evaluation: o.evaluationBasis ?? '' },
     },
     client, visibleModules: o.stageId != null && o.stageId >= 3 || o.estimation || actions(o).includes('EDIT_ESTIMATION') ? ['overview', 'scope', 'estimation', 'activity'] : ['overview', 'activity'],
     responses: (o.responses ?? []).map(response => ({
@@ -221,7 +221,6 @@ function saveInput(command: SaveCommand) {
     // Only an uploaded document has a UUID; a reloaded record's source id is its file
     // name, so leave the field out (no change) rather than detaching the existing link.
     sourceDocumentId: !form.rfp.source ? null : UUID.test(form.rfp.source.id) ? form.rfp.source.id : undefined,
-    docSubmissionFormat: form.rfp.outputFormat,
     evaluationBasis: form.rfp.evaluation || null,
   };
 }
@@ -270,10 +269,9 @@ export const productionOpportunityService: OpportunityService = {
   },
   async saveClient(command) {
     const form = command.form;
-    const lookups = await productionOpportunityService.lookups();
-    const accountTypeId = Number(lookups.accountTypes.find(option => option.id === form.accountTypeId)?.id);
-    const industryId = Number(lookups.industries.find(option => option.id === form.industryId)?.id);
-    if (!accountTypeId || !industryId) throw new Error('Select a valid account type and sector.');
+    const accountTypeId = Number(form.accountTypeId);
+    const industryId = Number(form.industryId);
+    if (!Number.isInteger(accountTypeId) || accountTypeId <= 0 || !Number.isInteger(industryId) || industryId <= 0) throw new Error('Select a valid account type and sector / industry.');
     const roles = DECISION_ROLE_IDS;
     const contacts = [form.primaryContact, ...form.additionalContacts].map(contact => ({
       fullName: contact.name, titleRole: contact.title, email: contact.email, phone: contact.phone,

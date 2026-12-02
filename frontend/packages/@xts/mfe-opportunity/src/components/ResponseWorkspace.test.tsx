@@ -128,7 +128,7 @@ describe('opportunity question answers', () => {
   it.each([{ editable: false, readOnly: false }, { editable: true, readOnly: true }])('shows read-only answers when edit access is unavailable: %j', async options => {
     const h = mount(options);
     const field = screen.getByRole('textbox', { name: 'Answer' });
-    expect(field).toHaveAttribute('readonly');
+    expect(field).toBeDisabled();
     fireEvent.change(field, { target: { value: 'Unauthorized change' } });
     expect(screen.queryByRole('button', { name: 'Save answer' })).not.toBeInTheDocument();
     expect(h.answer).not.toHaveBeenCalled();

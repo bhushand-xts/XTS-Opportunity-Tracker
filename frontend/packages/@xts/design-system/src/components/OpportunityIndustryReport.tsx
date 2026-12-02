@@ -7,6 +7,7 @@ import {
   DEFAULT_REPORT_FILTERS,
   REPORT_CARD_SHADOW,
   ReportCardHeader,
+  filterReportRows,
   ReportFiltersCard,
   isWithinReportRange,
   isoReportDate,
@@ -72,6 +73,7 @@ interface IndustryRow {
 }
 
 const EXPORT_COLUMNS: ExportColumn[] = [
+  { header: "Sr. No.", align: "center", excelWidth: 9, pdfWeight: 0.7 },
   { header: "Industry", align: "left", excelWidth: 32, pdfWeight: 2.8 },
   { header: "Opportunity Count", align: "right", excelWidth: 19, pdfWeight: 1.5 },
   { header: "Won", align: "right", excelWidth: 10, pdfWeight: 0.8 },
@@ -91,6 +93,7 @@ export function OpportunityIndustryReport() {
   );
 
   const [applied, setApplied] = useState<ReportFilterValues>(DEFAULT_REPORT_FILTERS);
+  const [search, setSearch] = useState("");
 
   const opportunities = useMemo(
     () => (data?.opportunities ?? []).filter((opportunity) => opportunity.isActive !== false),
@@ -99,7 +102,7 @@ export function OpportunityIndustryReport() {
   const owners = useMemo(() => reportOwnerOptions(opportunities, data?.userList ?? []), [opportunities, data]);
   const period = useMemo(() => resolveReportRange(applied), [applied]);
 
-  const rows = useMemo<IndustryRow[]>(() => {
+  const allRows = useMemo<IndustryRow[]>(() => {
     const byIndustry = new Map<string, IndustryRow>();
     for (const opportunity of opportunities) {
       if (applied.ownerIds.length > 0 && (opportunity.ownerId == null || !applied.ownerIds.includes(opportunity.ownerId))) continue;
@@ -125,6 +128,9 @@ export function OpportunityIndustryReport() {
     return [...byIndustry.values()].sort((a, b) => b.count - a.count || a.industry.localeCompare(b.industry));
   }, [opportunities, applied, period]);
 
+  // Live search narrows the grid, its totals and the downloads together.
+  const rows = useMemo(() => filterReportRows(allRows, search, row => row.industry), [allRows, search]);
+
   const totals = rows.reduce(
     (sum, row) => ({
       count: sum.count + row.count,
@@ -143,8 +149,8 @@ export function OpportunityIndustryReport() {
     title: "Opportunity by Industry Report",
     subtitle: reportFilterSummary(applied, owners, period),
     columns: EXPORT_COLUMNS,
-    rows: rows.map((row) => [row.industry, row.count, row.won, row.lost, row.noBid, row.open, row.wonValue, row.lostValue]),
-    totalRow: ["Total", totals.count, totals.won, totals.lost, totals.noBid, totals.open, totals.wonValue, totals.lostValue],
+    rows: rows.map((row, index) => [index + 1, row.industry, row.count, row.won, row.lost, row.noBid, row.open, row.wonValue, row.lostValue]),
+    totalRow: ["", "Total", totals.count, totals.won, totals.lost, totals.noBid, totals.open, totals.wonValue, totals.lostValue],
     fileName: `Opportunity_by_Industry_Report_${isoReportDate(period.start)}_to_${isoReportDate(period.end)}`,
   });
 
@@ -173,6 +179,7 @@ export function OpportunityIndustryReport() {
           onExcel={() => downloadExcel(buildExport())}
           onPdf={() => downloadPdf(buildExport())}
           exportDisabled={rows.length === 0}
+          search={{ value: search, onChange: setSearch, placeholder: "Search industry" }}
         />
 
         {error ? (
@@ -192,6 +199,7 @@ export function OpportunityIndustryReport() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
+                <TableHead className="text-center">Sr. No.</TableHead>
                 <TableHead className="pl-6">Industry</TableHead>
                 <TableHead className="text-right">Opportunity Count</TableHead>
                 <TableHead className="text-right">Won</TableHead>
@@ -203,8 +211,9 @@ export function OpportunityIndustryReport() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
+              {rows.map((row, index) => (
                 <TableRow key={row.industry}>
+                  <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
                   <TableCell className="pl-6 font-medium">{row.industry}</TableCell>
                   <TableCell className={numberCell}>{row.count}</TableCell>
                   <TableCell className={numberCell}>{row.won}</TableCell>
@@ -218,6 +227,7 @@ export function OpportunityIndustryReport() {
             </TableBody>
             <TableFooter>
               <TableRow>
+                <TableCell />
                 <TableCell className="pl-6 font-semibold">Total</TableCell>
                 <TableCell className={totalCell}>{totals.count}</TableCell>
                 <TableCell className={totalCell}>{totals.won}</TableCell>

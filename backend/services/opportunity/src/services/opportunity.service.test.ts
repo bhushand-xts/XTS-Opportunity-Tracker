@@ -117,7 +117,7 @@ test('question answers require opportunity visibility and a valid saved question
   for (const [responseId, revision] of [[0, 1], [-1, 1], [1.5, 1], [21, -1], [21, 1.5]]) {
     await assert.rejects(service.saveAnswer(10, responseId, revision, 'Answer', ctx()), /saved opportunity question/);
   }
-  await assert.rejects(service.saveAnswer(10, 21, 1, 'x'.repeat(100001), ctx()), /100,000 characters/);
+  await assert.rejects(service.saveAnswer(10, 21, 1, 'x'.repeat(5 * 1024 * 1024 + 1), ctx()), /too large \(maximum 5 MB/);
   stageId = 1;
   await assert.rejects(service.saveAnswer(10, 21, 1, 'Answer', ctx()), /permission to view/);
   const read = t.mock.method(repository, 'findResponses', async () => []);

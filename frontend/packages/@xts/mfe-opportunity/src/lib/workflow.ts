@@ -43,7 +43,7 @@ export function newDraft(ownerId: string): OpportunityDraft {
     solicitation: { reference: '', version: '', issuingAgency: '', procurementContact: '', submissionMethod: '', vendorDemo: 'UNCONFIRMED', portalUrl: '', submissionEmail: '', deliveryInstructions: '', contractTerm: '', incumbentVendor: '', preBidMeeting: '', submissionTimezone: 'Asia/Kolkata' },
     dates: { issueDate: '', questionsDue: '', proposalDue: '', submissionDeadline: '', additionalDeadline: '', additionalDeadlineLabel: '' },
     context: { instructions: '', submissionRequirements: '', opportunityOverview: '', scopeOfWork: '', requirements: '', notes: '' },
-    rfp: { type: 'GENERIC', source: null, extraction: null, questions: [], sections: [], submissionFormat: 'TECHNICAL_COST', outputFormat: 'PDF', evaluation: '' },
+    rfp: { type: 'GENERIC', source: null, extraction: null, questions: [], sections: [], outputFormat: 'PDF', evaluation: '' },
   };
 }
 export function isPreparing(o: OpportunityDetail) { return o.state === 'PREPARATION_PENDING' || o.state === 'IN_PROGRESS' || o.state === 'SALES_REVIEW'; }
@@ -78,15 +78,15 @@ export function pendingSaveFieldErrors(form: OpportunityDraft): Record<string, s
   if (!form.solicitation.reference.trim()) errors['Solicitation / reference number'] = 'Please fill the Solicitation / reference number.';
   if (!form.solicitation.issuingAgency.trim()) errors['Issuing agency / department'] = 'Please fill the Issuing agency / department.';
   if (!['PORTAL', 'EMAIL', 'PHYSICAL'].includes(form.solicitation.submissionMethod)) errors['Submission method'] = 'Please select a Submission method.';
-  if (!form.dates.submissionDeadline) errors['Submission deadline'] = 'Please fill the Submission deadline.';
+  if (!form.dates.submissionDeadline) errors['Proposal Submission deadline'] = 'Please fill the Proposal Submission deadline.';
   if (!form.rfp.type) errors['RFP type'] = 'Please choose an RFP type.';
   for (const field of ['questionsDue', 'submissionDeadline'] as const) {
     const value = form.dates[field];
-    if (value && !validDate(value)) errors[field === 'questionsDue' ? 'Questions due' : 'Submission deadline'] = 'Please enter a valid date.';
+    if (value && !validDate(value)) errors[field === 'questionsDue' ? 'RFP Questions due' : 'Proposal Submission deadline'] = 'Please enter a valid date.';
   }
   const { questionsDue, submissionDeadline } = form.dates;
   if (questionsDue && validDate(questionsDue) && submissionDeadline && validDate(submissionDeadline) && questionsDue >= submissionDeadline) {
-    errors['Questions due'] = 'Questions due must be earlier than the Submission deadline.';
+    errors['RFP Questions due'] = 'RFP Questions due must be earlier than the Proposal Submission deadline.';
   }
   return errors;
 }
@@ -138,9 +138,10 @@ export function decisionError(o: OpportunityDetail, decision: Action, reason: st
   if (o.stageId != null) {
     if (!applicableDecisions(o).includes(decision)) return 'This opportunity is no longer awaiting this decision. Refresh the opportunity.';
     if (decision.endsWith('_HOLD') || ['SALES_REJECT', 'GATE1_NO_GO'].includes(decision)) {
-      const label = decision.endsWith('_HOLD') ? 'hold' : 'rejection';
+      const holding = decision.endsWith('_HOLD');
+      const label = holding ? 'hold' : 'rejection';
       if (!Number.isSafeInteger(reasonCodeId) || (reasonCodeId ?? 0) <= 0) return `Select a ${label} reason.`;
-      if (!reason.trim()) return `Enter a ${label} description.`;
+      if (!holding && !['SALES_REJECT', 'GATE1_NO_GO'].includes(decision) && !reason.trim()) return `Enter a ${label} description.`;
     }
     if (decision.endsWith('_REQUEST_CHANGES') && !reason.trim()) return 'Enter the changes requested before returning the opportunity.';
     return null;
@@ -148,7 +149,6 @@ export function decisionError(o: OpportunityDetail, decision: Action, reason: st
   if ((decision.startsWith('SALES_') && o.state !== 'SALES_REVIEW') || (decision.startsWith('GATE1_') && o.state !== 'GATE1_PENDING')) return 'This package is no longer awaiting this decision. Refresh the opportunity.';
   if (o.packageRevision === null) return 'There is no submitted package to review.';
   if (!confirmed) return 'Confirm that you reviewed this opportunity.';
-  if ((decision === 'SALES_REJECT' || decision === 'GATE1_NO_GO') && !reason.trim()) return 'Enter a reason for this decision.';
   return null;
 }
 

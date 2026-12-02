@@ -91,7 +91,7 @@ it('keeps all scope and assessment editing locked on the review page after appro
 it('keeps answers read-only on the review page after approval despite stale grants', async () => {
   const { answer } = mount(fixtureOpportunity({ stageId: 5, subStageId: 10 }), 'qa');
   const field = await screen.findByRole('textbox', { name: 'Answer' });
-  expect(field).toHaveAttribute('readonly');
+  expect(field).toBeDisabled();
   expect(field).toHaveValue('Saved initial answer.');
   expect(screen.queryByRole('button', { name: 'Save answer' })).not.toBeInTheDocument();
   expect(answer).not.toHaveBeenCalled();
