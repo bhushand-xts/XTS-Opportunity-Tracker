@@ -89,15 +89,15 @@ describe('workflow boundaries', () => {
     expect(validDate('2028-02-29')).toBe(true); expect(validDate('2026-02-29')).toBe(false);
     expect(validDate('2026-11-25T00:00:00Z')).toBe(false);
   });
-  it('rejects a Questions due date that is on or after the Submission deadline', () => {
+  it('rejects an RFP Questions due date that is on or after the Proposal Submission deadline', () => {
     const form = newDraft('101');
     form.dates.submissionDeadline = '2026-11-25';
     form.dates.questionsDue = '2026-11-26';
-    expect(pendingSaveFieldErrors(form)['Questions due']).toBe('Questions due must be earlier than the Submission deadline.');
+    expect(pendingSaveFieldErrors(form)['RFP Questions due']).toBe('RFP Questions due must be earlier than the Proposal Submission deadline.');
     form.dates.questionsDue = '2026-11-25';
-    expect(pendingSaveFieldErrors(form)['Questions due']).toBe('Questions due must be earlier than the Submission deadline.');
+    expect(pendingSaveFieldErrors(form)['RFP Questions due']).toBe('RFP Questions due must be earlier than the Proposal Submission deadline.');
     form.dates.questionsDue = '2026-11-24';
-    expect(pendingSaveFieldErrors(form)['Questions due']).toBeUndefined();
+    expect(pendingSaveFieldErrors(form)['RFP Questions due']).toBeUndefined();
   });
   it('includes all original and restored proposal sections', () => {
     expect(SECTION_CATALOG).toHaveLength(12);

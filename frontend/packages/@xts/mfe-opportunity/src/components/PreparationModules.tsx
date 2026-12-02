@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@apollo/client';
 import {
   AlertTriangle,
@@ -47,7 +47,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
   useAuth,
 } from '@xts/design-system';
 import type {
@@ -76,6 +75,8 @@ import { randomUUID } from '../lib/uuid';
 import { useUnsaved } from '../hooks/useUnsaved';
 import { estimateTotal, rowAmount, isPreparationLocked, isPreparing, money, RISK_SEVERITY_OPTIONS } from '../lib/workflow';
 import { Field, Notice, Panel, Values } from './ui';
+import { ScopeEditor } from './ScopeEditor';
+import { SCOPE_MAX_BYTES, scopeByteSize, scopeIsEmpty, scopePlainText } from '../lib/richText';
 import { CREATE_ESTIMATION_PHASE, GET_ESTIMATION_MASTERS } from '../services/estimationMasters.queries';
 
 const ESTIMATION_CURRENCY_CODE = 'USD';
@@ -592,6 +593,7 @@ export function ScopeReadOnly({ scope }: { scope: Scope }) {
 export function ScopeModule({ opportunity: o, onSaved, readOnly }: { opportunity: OpportunityDetail; onSaved: (value: OpportunityDetail) => void; readOnly: boolean }) {
   const service = useOpportunityService(), mutation = useSave();
   const [draft, setDraft] = useState<Scope>(o.scope ?? emptyScope), [baseline, setBaseline] = useState(JSON.stringify(o.scope ?? emptyScope));
+  const flushScope = useRef<(() => string | null) | null>(null);
   const [newAlignment, setNewAlignment] = useState(''), [newRisk, setNewRisk] = useState<{ description: string; severity: RiskSeverity }>({ description: '', severity: 'HIGH' });
   const [validation, setValidation] = useState<string>();
   const [recentlyUpdated, setRecentlyUpdated] = useState<Set<string>>(new Set());
@@ -616,13 +618,18 @@ export function ScopeModule({ opportunity: o, onSaved, readOnly }: { opportunity
       return next;
     }), 3000);
   }
-  const baselineScope = JSON.parse(baseline) as Scope;
+  // A scope can hold megabytes of embedded images: compute these once per change, not on every render.
+  const baselineScope = useMemo(() => JSON.parse(baseline) as Scope, [baseline]);
+  const summaryStats = useMemo(() => ({ empty: scopeIsEmpty(draft.summary), characters: scopePlainText(draft.summary).length, tooLarge: scopeByteSize(draft.summary) > SCOPE_MAX_BYTES }), [draft.summary]);
+  const baselineEmpty = useMemo(() => scopeIsEmpty(baselineScope.summary), [baselineScope]);
+  const draftChanged = useMemo(() => JSON.stringify(draft) !== baseline, [draft, baseline]);
   const risksChanged = JSON.stringify(draft.risks) !== JSON.stringify(baselineScope.risks);
   const alignmentChanged = JSON.stringify(draft.alignment) !== JSON.stringify(baselineScope.alignment);
-  const removingScope = Boolean(baselineScope.summary.trim()) && !draft.summary.trim();
+  const removingScope = !baselineEmpty && summaryStats.empty;
+  const scopeTooLarge = summaryStats.tooLarge;
   const preparationLocked = isPreparationLocked(o);
   const editable = !readOnly && !preparationLocked && o.allowedActions.includes('EDIT_SCOPE');
-  const dirty = editable && (JSON.stringify(draft) !== baseline || Boolean(newRisk.description.trim() || newAlignment.trim()));
+  const dirty = editable && (draftChanged || Boolean(newRisk.description.trim() || newAlignment.trim()));
   useEffect(() => {
     if (!preparationLocked) return;
     setDraft(o.scope ?? emptyScope);
@@ -639,6 +646,9 @@ export function ScopeModule({ opportunity: o, onSaved, readOnly }: { opportunity
   // behind a manual Save button. `next` is built explicitly (not read back from `draft` after
   // setDraft) since state updates are not synchronous.
   async function persist(next: Scope, label: string, requireSummary = false) {
+    // Include any Scope typing the editor has not reported yet.
+    const latestSummary = flushScope.current?.() ?? null;
+    if (latestSummary !== null) next = { ...next, summary: latestSummary };
     setDraft(next);
     if (!editable) return;
     // Only the explicit "Save scope" action enforces the required summary — Alignment and Risks
@@ -646,7 +656,10 @@ export function ScopeModule({ opportunity: o, onSaved, readOnly }: { opportunity
     // summary draft.
     // Clearing a previously saved scope is an explicit, confirmed removal; only a scope that
     // was never saved is required here.
-    if (requireSummary && !next.summary.trim() && !removingScope) { setScopeMissing(true); return; }
+    const nextEmpty = next.summary === draft.summary ? summaryStats.empty : scopeIsEmpty(next.summary);
+    if (requireSummary && nextEmpty && baselineEmpty) { setScopeMissing(true); return; }
+    if (requireSummary && nextEmpty && !removingScope) { setConfirmScopeRemoval(true); return; }
+    if (requireSummary && (next.summary === draft.summary ? summaryStats.tooLarge : scopeByteSize(next.summary) > SCOPE_MAX_BYTES)) return;
     if (next.alignment.some(item => !item.text.trim())) { setValidation('Remove any empty alignment items before saving.'); return; }
     if (next.risks.some(item => !item.description.trim())) { setValidation('Remove any empty risks before saving.'); return; }
     setValidation(undefined);
@@ -681,16 +694,17 @@ export function ScopeModule({ opportunity: o, onSaved, readOnly }: { opportunity
     <div className="opp-assessment-editors space-y-3">
       {preparationLocked && <p role="status" className="opp-notice">Scope &amp; Assessment is read-only at this workflow stage.</p>}
       <Panel title="Scope" tone="violet" icon={ClipboardList} accentIcon headerRight={<span className={cn('text-xs font-semibold', preparationLocked ? 'text-muted-foreground' : 'text-amber-600')}>{preparationLocked ? 'Read only' : 'Required'}</span>}>
-        <Textarea aria-label="Scope summary" rows={4} value={draft.summary} onChange={e => { setDraft(d => ({ ...d, summary: e.target.value })); setScopeMissing(false); }} disabled={!editable || mutation.saving} placeholder="Describe the project scope…" aria-invalid={scopeMissing} aria-describedby={scopeMissing ? scopeHintId : undefined} className={cn(scopeMissing && 'border-amber-400 focus-visible:ring-amber-300')} />
+        <ScopeEditor flushRef={flushScope} ariaLabel="Scope summary" value={draft.summary} onChange={html => { setDraft(d => ({ ...d, summary: html })); setScopeMissing(false); }} disabled={!editable || mutation.saving} placeholder="Describe the project scope…" invalid={scopeMissing} describedBy={scopeMissing ? scopeHintId : undefined} />
+        {editable && scopeTooLarge && <p role="alert" className="mt-2 text-xs text-destructive">Scope is too large (maximum 5 MB including images). Use smaller images, or attach large files in the Documents tab.</p>}
         {editable && scopeMissing && <div id={scopeHintId} role="alert" className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p><strong className="font-medium">Scope is required.</strong> Describe the project scope before saving.</p>
         </div>}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">{draft.summary.length} characters</span>
+          <span className="text-xs text-muted-foreground">{summaryStats.characters} characters</span>
           {editable && <div className="flex items-center gap-3">{draft.summary !== baselineScope.summary && <span className="text-xs text-amber-600">{removingScope ? 'Saved scope will be removed' : 'Unsaved changes'}</span>}{removingScope
             ? <Button type="button" size="sm" variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/5" disabled={mutation.saving} onClick={() => setConfirmScopeRemoval(true)}>Remove scope</Button>
-            : <Button type="button" size="sm" disabled={mutation.saving || draft.summary === baselineScope.summary && Boolean(baselineScope.summary.trim())} onClick={() => void persist(draft, 'Scope saved.', true)}>Save scope</Button>}</div>}
+            : <Button type="button" size="sm" disabled={mutation.saving || scopeTooLarge || draft.summary === baselineScope.summary && !baselineEmpty} onClick={() => void persist(draft, 'Scope saved.', true)}>Save scope</Button>}</div>}
         </div>
       </Panel>
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">

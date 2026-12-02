@@ -46,7 +46,8 @@ const schema = buildSubgraphSchema([
 
 async function start() {
   const app = express();
-  app.use(express.json());
+  // Rich-text Scope saves can carry embedded images (scope itself is capped at 5 MB).
+  app.use(express.json({ limit: '8mb' }));
   app.use(
   '/documents',
   cors({

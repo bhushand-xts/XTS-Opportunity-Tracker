@@ -43,7 +43,7 @@ export function newDraft(ownerId: string): OpportunityDraft {
     solicitation: { reference: '', version: '', issuingAgency: '', procurementContact: '', submissionMethod: '', vendorDemo: 'UNCONFIRMED', portalUrl: '', submissionEmail: '', deliveryInstructions: '', contractTerm: '', incumbentVendor: '', preBidMeeting: '', submissionTimezone: 'Asia/Kolkata' },
     dates: { issueDate: '', questionsDue: '', proposalDue: '', submissionDeadline: '', additionalDeadline: '', additionalDeadlineLabel: '' },
     context: { instructions: '', submissionRequirements: '', opportunityOverview: '', scopeOfWork: '', requirements: '', notes: '' },
-    rfp: { type: 'GENERIC', source: null, extraction: null, questions: [], sections: [], submissionFormat: 'TECHNICAL_COST', outputFormat: 'PDF', evaluation: '' },
+    rfp: { type: 'GENERIC', source: null, extraction: null, questions: [], sections: [], outputFormat: 'PDF', evaluation: '' },
   };
 }
 export function isPreparing(o: OpportunityDetail) { return o.state === 'PREPARATION_PENDING' || o.state === 'IN_PROGRESS' || o.state === 'SALES_REVIEW'; }
@@ -78,15 +78,15 @@ export function pendingSaveFieldErrors(form: OpportunityDraft): Record<string, s
   if (!form.solicitation.reference.trim()) errors['Solicitation / reference number'] = 'Please fill the Solicitation / reference number.';
   if (!form.solicitation.issuingAgency.trim()) errors['Issuing agency / department'] = 'Please fill the Issuing agency / department.';
   if (!['PORTAL', 'EMAIL', 'PHYSICAL'].includes(form.solicitation.submissionMethod)) errors['Submission method'] = 'Please select a Submission method.';
-  if (!form.dates.submissionDeadline) errors['Submission deadline'] = 'Please fill the Submission deadline.';
+  if (!form.dates.submissionDeadline) errors['Proposal Submission deadline'] = 'Please fill the Proposal Submission deadline.';
   if (!form.rfp.type) errors['RFP type'] = 'Please choose an RFP type.';
   for (const field of ['questionsDue', 'submissionDeadline'] as const) {
     const value = form.dates[field];
-    if (value && !validDate(value)) errors[field === 'questionsDue' ? 'Questions due' : 'Submission deadline'] = 'Please enter a valid date.';
+    if (value && !validDate(value)) errors[field === 'questionsDue' ? 'RFP Questions due' : 'Proposal Submission deadline'] = 'Please enter a valid date.';
   }
   const { questionsDue, submissionDeadline } = form.dates;
   if (questionsDue && validDate(questionsDue) && submissionDeadline && validDate(submissionDeadline) && questionsDue >= submissionDeadline) {
-    errors['Questions due'] = 'Questions due must be earlier than the Submission deadline.';
+    errors['RFP Questions due'] = 'RFP Questions due must be earlier than the Proposal Submission deadline.';
   }
   return errors;
 }

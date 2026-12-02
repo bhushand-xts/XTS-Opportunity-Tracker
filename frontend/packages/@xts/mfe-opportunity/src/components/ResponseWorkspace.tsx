@@ -1,11 +1,13 @@
-import { useEffect, useId, useState } from 'react';
-import { Badge, Button, Label, Textarea } from '@xts/design-system';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Badge, Button, Label } from '@xts/design-system';
 import type { OpportunityDetail, ResponseItem } from '@xts/api-contracts';
 import { useOpportunityService } from '../services/OpportunityService';
 import { useSave } from '../hooks/useSave';
 import { useUnsaved } from '../hooks/useUnsaved';
 import { Notice, Panel } from './ui';
 import { isPreparationLocked } from '../lib/workflow';
+import { SCOPE_MAX_BYTES, scopeByteSize } from '../lib/richText';
+import { ScopeEditor } from './ScopeEditor';
 
 function ResponseEditor({ opportunity, response, onSaved, formDirty, readOnly, onDirtyChange }: {
   opportunity: OpportunityDetail; response: ResponseItem; onSaved: (saved: OpportunityDetail) => void;
@@ -13,11 +15,14 @@ function ResponseEditor({ opportunity, response, onSaved, formDirty, readOnly, o
 }) {
   const service = useOpportunityService(), mutation = useSave(), answerId = useId();
   const [answer, setAnswer] = useState(response.answer);
+  const answerDraft = answer;
   const [baseline, setBaseline] = useState({ answer: response.answer, revision: response.revision });
   // The backend grants answer access after checking opportunity visibility.
   const preparationLocked = isPreparationLocked(opportunity);
   const editable = !readOnly && !preparationLocked && response.allowedActions.includes('SAVE_ANSWER');
   const dirty = editable && answer !== baseline.answer;
+  const flushAnswer = useRef<(() => string | null) | null>(null);
+  const tooLarge = useMemo(() => editable && scopeByteSize(answer) > SCOPE_MAX_BYTES, [editable, answer]);
   useUnsaved(dirty);
   useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false); }, [dirty, onDirtyChange]);
   useEffect(() => {
@@ -28,7 +33,11 @@ function ResponseEditor({ opportunity, response, onSaved, formDirty, readOnly, o
   }, [response.answer, response.revision, dirty]);
 
   async function save() {
-    if (!editable || formDirty || mutation.saving || !dirty) return;
+    // Include any typing the editor has not reported yet.
+    const latest = flushAnswer.current?.() ?? null;
+    const answer = latest ?? answerDraft;
+    if (latest !== null) setAnswer(latest);
+    if (!editable || formDirty || mutation.saving || answer === baseline.answer || scopeByteSize(answer) > SCOPE_MAX_BYTES) return;
     await mutation.run(JSON.stringify({ id: response.id, revision: baseline.revision, answer }), key => service.answer({
       opportunityId: opportunity.id, expectedRevision: opportunity.revision, idempotencyKey: key,
       responseId: response.id, responseRevision: baseline.revision, answer, submit: false,
@@ -44,15 +53,17 @@ function ResponseEditor({ opportunity, response, onSaved, formDirty, readOnly, o
   return <Panel title={response.title} description={response.sourceReference ?? undefined} tone="indigo" className="break-words">
     {formDirty && editable && <p className="opp-notice mb-3">Save opportunity edits before saving an answer. Your draft remains here.</p>}
     <div className="space-y-2">
-      <Label htmlFor={answerId}>Answer</Label>
-      <Textarea id={answerId} rows={9} className="min-h-48" value={editable ? answer : response.answer}
-        readOnly={!editable} disabled={mutation.saving || formDirty} maxLength={100000}
+      <Label id={answerId}>Answer</Label>
+      <ScopeEditor flushRef={flushAnswer} ariaLabel="Answer" value={editable ? answer : response.answer}
+        disabled={!editable || mutation.saving || formDirty}
         placeholder={editable ? 'Type your answer to this question…' : 'No answer saved yet.'}
-        onChange={event => { if (editable) setAnswer(event.target.value); }} />
+        invalid={tooLarge} describedBy={tooLarge ? `${answerId}-size` : undefined}
+        onChange={html => { if (editable) setAnswer(html); }} />
+      {editable && tooLarge && <p id={`${answerId}-size`} role="alert" className="text-xs text-destructive">Answer is too large (maximum 5 MB including images). Use smaller images, or attach large files in the Documents tab.</p>}
     </div>
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs text-muted-foreground">{preparationLocked ? 'RFP Q&A is read-only at this workflow stage.' : editable ? dirty ? 'Unsaved answer' : response.answer.trim() ? 'Answer saved' : 'No answer saved yet.' : 'Read-only. You do not have access to edit this answer.'}</p>
-      {editable && <Button type="button" disabled={formDirty || mutation.saving || !dirty} onClick={() => void save()}>{mutation.saving ? 'Saving…' : 'Save answer'}</Button>}
+      {editable && <Button type="button" disabled={formDirty || mutation.saving || !dirty || tooLarge} onClick={() => void save()}>{mutation.saving ? 'Saving…' : 'Save answer'}</Button>}
     </div>
     {mutation.error && <div className="mt-3"><Notice error={mutation.error} /></div>}
   </Panel>;

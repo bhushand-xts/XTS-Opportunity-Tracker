@@ -37,7 +37,6 @@ export const opportunityTypeDefs = `#graphql
     filePath: String
     uploadedBy: Int
     uploadedDt: String
-    docSubmissionFormat: String
     evaluationBasis: String
 
     opportunityDescription: String
@@ -201,7 +200,6 @@ export const opportunityTypeDefs = `#graphql
     submissionMethod: String
     fileName: String
     documentType: String
-    docSubmissionFormat: String
     evaluationBasis: String
     questions: [String!]!
     questionSelections: [RfpQuestionSelectionInput!]
@@ -231,7 +229,6 @@ export const opportunityTypeDefs = `#graphql
     submissionMethod: String
     fileName: String
     documentType: String
-    docSubmissionFormat: String
     evaluationBasis: String
     questions: [String!]!
     questionSelections: [RfpQuestionSelectionInput!]
@@ -267,7 +264,6 @@ export const opportunityTypeDefs = `#graphql
     filePath: String
     uploadedBy: Int
     uploadedDt: String
-    docSubmissionFormat: String
     evaluationBasis: String
     # Links the question-extraction upload (question_documents.id) to this opportunity.
     # Independent of fileName/filePath, which are display metadata only.
@@ -316,7 +312,6 @@ export const opportunityTypeDefs = `#graphql
     filePath: String
     uploadedBy: Int
     uploadedDt: String
-    docSubmissionFormat: String
     evaluationBasis: String
     # Links the question-extraction upload (question_documents.id) to this opportunity.
     # Independent of fileName/filePath, which are display metadata only.

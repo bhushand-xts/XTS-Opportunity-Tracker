@@ -7,6 +7,7 @@ import { roleAccess, holdReasonCode } from '../integrations/adminService';
 import { opportunityAccess, type OpportunityAccess } from '../lib/opportunityAccess';
 import { assertEstimationWritable, estimationWritable, assertEstimationRatesWritable, estimationRatesWritable, assertPreparationWritable, preparationModulesLocked } from '../lib/opportunityPreparation';
 import { documentUploadAudit } from '../lib/documentStorage';
+import { SCOPE_MAX_BYTES, sanitizeAnswerHtml, sanitizeScopeHtml } from '../lib/richText';
 import { transaction } from "../config/db";
 import { attachSource } from "../extraction/repository";
 import { uuidPattern } from "../extraction/types";
@@ -807,6 +808,15 @@ export async function saveScope(
 
   // Scope is optional and independent of Risks and Alignment.
   // Removed mandatory Scope description validation.
+  // The rich-text Scope (formatting, tables and embedded images) is size-limited and
+  // cleaned of scripts and unsafe markup before it is stored.
+  if (section === 'ALL' || section === 'SCOPE') {
+    if (typeof scope.summary !== 'string') throw validationFailed('Provide the scope text.');
+    if (Buffer.byteLength(scope.summary, 'utf8') > SCOPE_MAX_BYTES) {
+      throw validationFailed('Scope is too large (maximum 5 MB including images). Use smaller images, or attach large files in the Documents tab.');
+    }
+    scope = { ...scope, summary: sanitizeScopeHtml(scope.summary) };
+  }
 
   const validateItems = (
     items: { id: string }[] | undefined,
@@ -873,8 +883,9 @@ export async function saveAnswer(opportunityId: number, responseId: number, revi
   if (!Number.isSafeInteger(responseId) || responseId <= 0 || !Number.isSafeInteger(revision) || revision < 0) {
     throw validationFailed('Select a saved opportunity question and its current revision.');
   }
-  if (typeof answer !== 'string' || answer.length > 100000) throw validationFailed('The answer must be text with at most 100,000 characters.');
-  await repository.saveAnswer(opportunityId, responseId, revision, answer, access.userId);
+  if (typeof answer !== 'string') throw validationFailed('The answer must be text.');
+  if (Buffer.byteLength(answer, 'utf8') > SCOPE_MAX_BYTES) throw validationFailed('The answer is too large (maximum 5 MB including images). Use smaller images or split the content.');
+  await repository.saveAnswer(opportunityId, responseId, revision, sanitizeAnswerHtml(answer), access.userId);
   return get(opportunityId, ctx);
 }
 

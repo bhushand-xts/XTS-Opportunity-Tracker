@@ -8,9 +8,9 @@ import { PipelinePage } from './PipelinePage';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it.each([
-  ['MY_APPROVALS', 'approvals', 'My approvals', '/opportunity', 'Go to Pipeline'],
-  ['MY_WORK', 'work', 'My Work', '/opportunity', 'Go to Pipeline'],
-  ['PIPELINE', 'pipeline', 'Opportunity pipeline', '/opportunity/work', 'Go to My Work'],
+  ['MY_APPROVALS', 'approvals', 'My approvals', '/opportunity/pipeline', 'Go to Pipeline'],
+  ['MY_WORK', 'work', 'My Work', '/opportunity/pipeline', 'Go to Pipeline'],
+  ['PIPELINE', 'pipeline', 'Opportunity pipeline', '/opportunity/my_work', 'Go to My Work'],
 ] as const)('explains revoked %s access without showing a technical error or fetching again', async (queue, permission, page, path, label) => {
   const list = vi.fn(async () => ({ nodes: [], totalCount: 0, endCursor: null, hasNextPage: false }));
   const service = { ...productionOpportunityService, list };
@@ -41,7 +41,7 @@ it('shows the same guidance when the server detects removal before the menu perm
     </OpportunityAccessContext.Provider>
   </OpportunityServiceContext.Provider></MemoryRouter>);
   expect(await screen.findByRole('heading', { name: 'Your access has changed' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Go to Pipeline' })).toHaveAttribute('href', '/opportunity');
+  expect(screen.getByRole('link', { name: 'Go to Pipeline' })).toHaveAttribute('href', '/opportunity/pipeline');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 

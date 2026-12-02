@@ -38,7 +38,6 @@ const OPPORTUNITY_FIELDS = gql`
     documentType
     fileName
     filePath
-    docSubmissionFormat
     evaluationBasis
     opportunityDescription
     leadReceivedDate

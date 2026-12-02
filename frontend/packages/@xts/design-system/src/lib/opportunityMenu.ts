@@ -11,6 +11,13 @@ export interface OpportunityMenuRecord {
   isActive: boolean;
 }
 
+// Same queue as the My Pending Work page; only the IDs are needed for the sidebar count.
+export const GET_MY_PENDING_WORK_COUNT = gql`
+  query MyPendingWorkCount {
+    opportunities(queue: "MY_APPROVALS") { opportunityId }
+  }
+`;
+
 // Shared by the host sidebar and remote guard: real metadata, no fixed menu ID.
 export const GET_OPPORTUNITY_MENUS = gql`
   query GetOpportunityMenus {

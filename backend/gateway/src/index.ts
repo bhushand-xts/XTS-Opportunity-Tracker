@@ -16,7 +16,8 @@ async function start() {
   app.use(auth);
   // Mounted before express.json() so uploads stream through untouched.
   app.use('/api/question-extractions', extractionProxy);
-  app.use(express.json());
+  // Rich-text Scope saves can carry embedded images (scope itself is capped at 5 MB).
+  app.use(express.json({ limit: '8mb' }));
 
   const server = new ApolloServer({ gateway });
   await server.start();

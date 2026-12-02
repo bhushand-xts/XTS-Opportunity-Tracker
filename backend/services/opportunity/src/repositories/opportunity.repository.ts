@@ -60,7 +60,6 @@ export interface Opportunity {
   filePath: string | null;
   uploadedBy: number | null;
   uploadedDt: string | null;
-  docSubmissionFormat: string | null;
   evaluationBasis: string | null;
   opportunityDescription: string | null;
   leadReceivedDate: string | null;
@@ -121,7 +120,6 @@ export interface OpportunityInput {
   filePath?: string | null;
   uploadedBy?: number | null;
   uploadedDt?: string | null;
-  docSubmissionFormat?: string | null;
   evaluationBasis?: string | null;
   opportunityDescription?: string | null;
   leadReceivedDate?: string | null;
@@ -159,7 +157,6 @@ export interface RfpIntakeOpportunityInput {
   submissionMethod?: string | null;
   fileName?: string | null;
   documentType?: string | null;
-  docSubmissionFormat?: string | null;
   evaluationBasis?: string | null;
   questions: string[];
   questionSelections?: RfpQuestionSelectionInput[];
@@ -222,7 +219,6 @@ const SELECT_COLUMNS = `
   file_path AS "filePath",
   uploaded_by AS "uploadedBy",
   uploaded_dt AS "uploadedDt",
-  doc_submission_format AS "docSubmissionFormat",
   evaluation_basis AS "evaluationBasis",
   opportunity_description AS "opportunityDescription",
   lead_received_date AS "leadReceivedDate",
@@ -709,17 +705,17 @@ async function updateRfpIntakeOpportunity(
            service_line = $5, solicitation_number = $6, issuing_agency = $7,
            procurement_contact = $8, que_duedate = $9, proposal_due_date = $10,
            submission_method = $11, file_name = $12, document_type = $13,
-             doc_submission_format = $14, evaluation_basis = $15,
-             estimated_value = $16, currency_id = $17, opportunity_type_id = $18,
-             updated_by = $19, updated_dt = CURRENT_TIMESTAMP
-           WHERE opportunity_id = $20 AND is_active = TRUE`,
+             evaluation_basis = $14,
+             estimated_value = $15, currency_id = $16, opportunity_type_id = $17,
+             updated_by = $18, updated_dt = CURRENT_TIMESTAMP
+           WHERE opportunity_id = $19 AND is_active = TRUE`,
       [input.opportunityName.trim(), input.sourceTypeId, input.ownerId,
         input.priority?.trim() || null, input.serviceLine?.trim() || null,
         input.solicitationNumber?.trim() || null, input.issuingAgency?.trim() || null,
         input.procurementContact?.trim() || null, input.queDueDate || null,
         input.proposalDueDate || null, input.submissionMethod?.trim() || null,
         input.fileName?.trim() || null, input.documentType?.trim() || null,
-        input.docSubmissionFormat?.trim() || null, input.evaluationBasis?.trim() || null,
+        input.evaluationBasis?.trim() || null,
         input.estimatedValue, input.currencyId,
         input.rfpType, userId, opportunityId]
     );
@@ -777,7 +773,6 @@ async function finalizeRfpIntakeOpportunity(
       : await client.query<{ clientId: number }>(
           `INSERT INTO mst_client
              (client_name, account_type_id, industry_id, website, city, state, country,
-             (client_name, account_type_id, industry_id, website, city, state, country,
               street_address, created_by, is_active)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)
            RETURNING client_id AS "clientId"`,
@@ -792,12 +787,12 @@ async function finalizeRfpIntakeOpportunity(
          (opportunity_number, opportunity_name, opportunity_type_id, source_type_id, client_id, stage_id, sub_stage_id,
           owner_id, assigned_to, currency_id, estimated_value, priority, service_line,
           solicitation_number, issuing_agency, procurement_contact, que_duedate, submission_method,
-          file_name, document_type, doc_submission_format, evaluation_basis,
+          file_name, document_type, evaluation_basis,
           proposal_due_date, created_by, is_active)
        VALUES (
          fn_next_opportunity_number(),
          $1, $10, $2, $3, 1, 1, $4, $5, $6, $7, $8, $9,
-         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, TRUE
+         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, TRUE
        )
        RETURNING opportunity_id AS "opportunityId", opportunity_name AS "opportunityName",
                  opportunity_number AS "opportunityNumber"`,
@@ -807,7 +802,7 @@ async function finalizeRfpIntakeOpportunity(
         input.solicitationNumber?.trim() || null, input.issuingAgency?.trim() || null,
         input.procurementContact?.trim() || null, input.queDueDate || null,
         input.submissionMethod?.trim() || null, input.fileName?.trim() || null,
-        input.documentType?.trim() || null, input.docSubmissionFormat?.trim() || null,
+        input.documentType?.trim() || null,
         input.evaluationBasis?.trim() || null,
         input.proposalDueDate || null, userId]
     );
@@ -1005,7 +1000,6 @@ async function create(
       file_path,
       uploaded_by,
       uploaded_dt,
-      doc_submission_format,
       evaluation_basis,
       opportunity_description,
       lead_received_date,
@@ -1051,11 +1045,10 @@ async function create(
       $28,
       $29,
       $30,
-      $31,
       TRUE,
+      $31,
       $32,
-      $33,
-      $34
+      $33
     )
     RETURNING ${SELECT_COLUMNS}`,
     [
@@ -1082,7 +1075,6 @@ async function create(
       input.filePath?.trim() || null,
       input.uploadedBy ?? null,
       input.uploadedDt ?? null,
-      input.docSubmissionFormat?.trim() || null,
       input.evaluationBasis?.trim() || null,
       input.opportunityDescription?.trim() || null,
       input.leadReceivedDate ?? null,
@@ -1148,19 +1140,18 @@ async function update(
        file_path = $21,
        uploaded_by = $22,
        uploaded_dt = $23,
-       doc_submission_format = $24,
-       evaluation_basis = $25,
-       opportunity_description = $26,
-       lead_received_date = $27,
-       expected_start_date = $28,
-       expected_close_date = $29,
-       proposal_due_date = $30,
+       evaluation_basis = $24,
+       opportunity_description = $25,
+       lead_received_date = $26,
+       expected_start_date = $27,
+       expected_close_date = $28,
+       proposal_due_date = $29,
        updated_dt = CURRENT_TIMESTAMP,
-       updated_by = $31,
-       estimated_value = $32,
-       currency_id = $33,
-       estimated_value_usd = $35
-     WHERE opportunity_id = $34
+       updated_by = $30,
+       estimated_value = $31,
+       currency_id = $32,
+       estimated_value_usd = $34
+     WHERE opportunity_id = $33
      RETURNING ${SELECT_COLUMNS}`,
     [
       input.opportunityName?.trim() || null,
@@ -1186,7 +1177,6 @@ async function update(
       input.filePath?.trim() || null,
       input.uploadedBy ?? null,
       input.uploadedDt ?? null,
-      input.docSubmissionFormat?.trim() || null,
       input.evaluationBasis?.trim() || null,
       input.opportunityDescription?.trim() || null,
       input.leadReceivedDate ?? null,

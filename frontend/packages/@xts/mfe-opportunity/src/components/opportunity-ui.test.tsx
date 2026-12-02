@@ -120,7 +120,7 @@ describe('RFP preparation', () => {
       initial.form.rfp.extraction = { id: 'extraction-1', state: 'SUCCEEDED', error: null };
     } else {
       initial.form.rfp.sections = [{ key: '7', instructions: 'Executive summary' }];
-      initial.form.rfp.evaluation = 'Quality and price'; initial.form.rfp.submissionFormat = 'COMBINED';
+      initial.form.rfp.evaluation = 'Quality and price';
     }
     const service = testService(initial);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -143,7 +143,7 @@ describe('RFP preparation', () => {
     if (type === 'QUESTIONNAIRE') {
       expect(submitted.solicitation).toMatchObject({ contractTerm: '', incumbentVendor: '', preBidMeeting: '' });
       expect(submitted.rfp.extraction).toBeNull();
-    } else expect(submitted.rfp).toMatchObject({ sections: [], evaluation: '', submissionFormat: 'TECHNICAL_COST' });
+    } else expect(submitted.rfp).toMatchObject({ sections: [], evaluation: '' });
   });
   it('shows required-field errors inline and clears them as fields are corrected', async () => {
     const service = testService();
@@ -459,7 +459,7 @@ describe('Opportunity UI using test-only service fixtures', () => {
     expect(screen.getByLabelText('Submission method')).toHaveAttribute('aria-required', 'true');
     fireEvent.change(screen.getByLabelText(/Solicitation \/ reference number/), { target: { value: 'RFP-NEW-1' } });
     fireEvent.change(screen.getByLabelText(/Issuing agency \/ department/), { target: { value: 'Client procurement' } });
-    fireEvent.change(screen.getByLabelText(/Submission deadline/), { target: { value: '2026-11-25' } });
+    fireEvent.change(screen.getByLabelText(/Proposal Submission deadline/), { target: { value: '2026-11-25' } });
     fireEvent.click(screen.getByRole('button', { name: /Generic RFP/ }));
     fireEvent.click(screen.getByRole('button', { name: /^(Save|Update) Opportunity$/ }));
     await waitFor(() => expect(service.save).toHaveBeenCalledTimes(1)); await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/opportunity'));

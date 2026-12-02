@@ -36,7 +36,7 @@ const extractedQuestion = (question: PreparedQuestion) => question.id.startsWith
 // Same fixed list the backend asks the AI to choose from, in tab order.
 const QUESTION_CATEGORIES = ['Company & Qualifications', 'Team', 'Approach & Delivery', 'Technical', 'Security & Compliance', 'Pricing & Commercial', 'References', 'Other'];
 const normalizeQuestion = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
-/** Shifts an ISO (YYYY-MM-DD) date by `days`; used to cap the native date pickers so Questions due can't land on or after Submission deadline. */
+/** Shifts an ISO (YYYY-MM-DD) date by `days`; used to cap the native date pickers so RFP Questions due can't land on or after Proposal Submission deadline. */
 function shiftDate(value: string, days: number): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   const d = new Date(`${value}T00:00:00Z`);
@@ -265,7 +265,7 @@ export function RfpPreparation({ form, setForm, saved, disabled: readOnly, onUpl
         : current.solicitation,
       rfp: {
         ...current.rfp, type, questionnaireTypeId: type === 'QUESTIONNAIRE' ? 1 : null, source: null, extraction: null, questions: [], sections: [],
-        ...(current.rfp.type === 'GENERIC' ? { submissionFormat: 'TECHNICAL_COST' as const, evaluation: '' } : {}),
+        ...(current.rfp.type === 'GENERIC' ? { evaluation: '' } : {}),
       },
     }));
   }
@@ -366,7 +366,7 @@ export function RfpPreparation({ form, setForm, saved, disabled: readOnly, onUpl
       <Choice label="Pre-bid meeting" value={form.solicitation.preBidMeeting} options={[{ id: 'UNCONFIRMED', label: 'To be confirmed' }, { id: 'YES', label: 'Yes' }, { id: 'NO', label: 'No' }]} onChange={v => solicitation('preBidMeeting', v as Solicitation['preBidMeeting'])} disabled={locked} />
       </>}
     </div></details>
-    <details className="opp-details" open><summary>Important dates</summary><div className="opp-fields p-3">{(['questionsDue', 'submissionDeadline'] as const).map((key, i) => <Field key={key} label={['Questions due', 'Submission deadline'][i]} value={form.dates[key]} type="date" onChange={v => date(key, v)} disabled={locked} required={key === 'submissionDeadline'} max={key === 'questionsDue' ? shiftDate(form.dates.submissionDeadline, -1) : undefined} min={key === 'submissionDeadline' ? shiftDate(form.dates.questionsDue, 1) : undefined} />)}</div></details>
+    <details className="opp-details" open><summary>Important dates</summary><div className="opp-fields p-3">{(['questionsDue', 'submissionDeadline'] as const).map((key, i) => <Field key={key} label={['RFP Questions due', 'Proposal Submission deadline'][i]} value={form.dates[key]} type="date" onChange={v => date(key, v)} disabled={locked} required={key === 'submissionDeadline'} max={key === 'questionsDue' ? shiftDate(form.dates.submissionDeadline, -1) : undefined} min={key === 'submissionDeadline' ? shiftDate(form.dates.questionsDue, 1) : undefined} />)}</div></details>
     {rfp.type && <>
       <div className="opp-upload">
         <Label htmlFor="opportunity-source" className={tabbed ? 'sr-only' : undefined}>{rfp.type === 'GENERIC' ? 'Source document / brief' : 'Source questionnaire'}</Label>
@@ -426,7 +426,7 @@ export function RfpPreparation({ form, setForm, saved, disabled: readOnly, onUpl
       </div>
       {error && !(rfp.type === 'QUESTIONNAIRE' && extractionEnabled) && <Notice error={error} />}
       {rfp.type === 'GENERIC' && <>
-        <h3 className="font-semibold">Proposal structure</h3><Choice label="Submission format" value={rfp.submissionFormat} options={[{ id: 'TECHNICAL_COST', label: 'Technical + Cost volumes' }, { id: 'COMBINED', label: 'Single combined proposal' }]} onChange={v => update({ submissionFormat: v as RfpDraft['submissionFormat'] })} disabled={locked} />
+        <h3 className="font-semibold">Proposal structure</h3>
         <fieldset className="opp-proposal-sections" disabled={locked}>
           <legend className="text-sm font-medium">Required proposal sections <span className="text-xs font-normal text-muted-foreground">— these become the outline</span></legend>
           <div className="opp-proposal-options">{sections.map(section => <Label key={String(section.id)} className="opp-proposal-option"><Checkbox disabled={locked} checked={rfp.sections.some(s => s.key === String(section.id))} onCheckedChange={checked => { if (checked !== true && saved?.responses?.some(r => r.id === `section-${String(section.id)}` && r.answer) && !window.confirm('Remove this section? The affected response and approval will be invalidated when you save.')) return; update({ sections: checked === true ? [...rfp.sections, { key: String(section.id), instructions: section.question }] : rfp.sections.filter(s => s.key !== String(section.id)) }); }} /><span>{section.question}</span></Label>)}</div>

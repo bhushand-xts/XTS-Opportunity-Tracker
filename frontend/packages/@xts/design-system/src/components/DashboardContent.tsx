@@ -832,10 +832,10 @@ function PendingApprovalsCard({
 function ReportsSkeleton() {
   return (
     <div className="space-y-6 p-6 lg:p-8">
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 min-[1600px]:grid-cols-6">
         {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-24" />)}
       </div>
-      <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid items-start gap-5 sm:grid-cols-2 min-[1700px]:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-80" />)}
       </div>
     </div>
@@ -952,7 +952,9 @@ export function DashboardContent() {
       className="space-y-6 p-6 lg:p-8"
       style={{ background: "linear-gradient(160deg, hsl(var(--stage-1) / 0.05), transparent 35%, hsl(var(--stage-5) / 0.05))" }}
     >
-      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-6">
+      {/* Wide layouts only once the screen has room for them (large monitors);
+          laptops at 100% zoom get fewer, wider columns so nothing is cut off. */}
+      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 min-[1600px]:grid-cols-6">
         <StatTile label="Total opportunities" value={String(metrics.total)} icon={Handshake} accent={ACCENT.blue} delay={0} to="/reports/opportunity_summary" />
         <StatTile label="Won" value={String(metrics.wonCount)} icon={Trophy} accent={ACCENT.green} delay={40} />
         <StatTile label="Lost" value={String(metrics.lostCount)} icon={XCircle} accent={ACCENT.red} delay={80} />
@@ -975,8 +977,9 @@ export function DashboardContent() {
         />
       </div>
 
-      {/* 5 columns at xl: Stage 2 + Industry 2 + compact Win / loss 1. */}
-      <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-5">
+      {/* Large screens: Stage 2 + Industry 2 + compact Win / loss 1 in one row.
+          Laptops: Stage 2 + Win / loss 1, then Industry (dense fills the gap). */}
+      <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-flow-row-dense lg:grid-cols-3 min-[1700px]:grid-cols-5">
         <DonutReportCard
           title="Opportunities by stage"
           icon={Layers}
@@ -1016,7 +1019,7 @@ export function DashboardContent() {
         />
       </div>
 
-      <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid items-start gap-5 sm:grid-cols-2 min-[1700px]:grid-cols-4">
         <BarListCard
           title="Value by owner (won opportunities)"
           icon={User}

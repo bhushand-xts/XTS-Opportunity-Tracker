@@ -70,7 +70,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth, type AppPermission } from "@/lib/auth";
 import { GET_NAV_MENUS } from "@/lib/nav.queries";
-import { GET_OPPORTUNITY_MENUS, opportunityMenuArea, opportunityMenuPermissions, resolveOpportunityMenus, type OpportunityMenuRecord } from "@/lib/opportunityMenu";
+import { GET_MY_PENDING_WORK_COUNT, GET_OPPORTUNITY_MENUS, opportunityMenuArea, opportunityMenuPermissions, resolveOpportunityMenus, type OpportunityMenuRecord } from "@/lib/opportunityMenu";
 import { usePageTitle } from "@/lib/pageTitle";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -225,6 +225,33 @@ function containsRoute(menu: NavMenuNode, pathname: string): boolean {
   return (menu.children ?? []).some((child) => containsRoute(child, pathname));
 }
 
+/** " (n)" after the My Pending Work menu: the same opportunities that page lists.
+ * Shown only where that menu is already visible; refreshed on navigation and every minute. */
+function PendingWorkCount({ pathname }: { pathname: string }) {
+  const { data, error, refetch } = useQuery<{ opportunities: { opportunityId: number }[] }>(GET_MY_PENDING_WORK_COUNT, {
+    fetchPolicy: "no-cache", pollInterval: 60_000,
+  });
+  const firstPath = useRef(pathname);
+  useEffect(() => {
+    if (pathname === firstPath.current) return; // the initial load already fetched it
+    firstPath.current = "";
+    void refetch().catch(() => undefined);
+  }, [pathname, refetch]);
+  if (error || !data) return null;
+  const count = data.opportunities.length;
+  return (
+    <span
+      aria-label={`${count} pending`}
+      className={cn(
+        "ml-1 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none tabular-nums",
+        count > 0 ? "bg-amber-500 text-white shadow-sm dark:bg-amber-500/90" : "bg-sidebar-accent text-sidebar-foreground/60",
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
 /** One node of the dynamic tree: a link if it has no children, otherwise a
  * collapsible group — same expand/collapse interaction as AdminNavGroup in
  * the static nav. Top-level siblings are accordioned one-open-at-a-time by
@@ -270,6 +297,8 @@ function DynamicNavNode({
         >
           <Icon className="size-4 shrink-0" style={navIconStyle(colorIndex)} />
           <span className="truncate">{menu.menuName}</span>
+          {/* Identified by menu key (my_approvals) like the permission checks, so a renamed menu or a different Route Path keeps the count. */}
+          {opportunityMenuArea(menu) === "approvals" && <PendingWorkCount pathname={pathname} />}
         </Link>
       </li>
     );
@@ -537,9 +566,9 @@ function OpportunityMenuLink({
       </CollapsibleTrigger>
       <CollapsibleContent>
       <SidebarMenuSub>
-        {permissions.pipeline && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity"}><Link to="/opportunity"><Kanban className="size-4 shrink-0" style={navIconStyle(5)} />All Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
-        {(permissions.work || permissions.approvals) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/work"}><Link to="/opportunity/work"><UserCheck className="size-4 shrink-0" style={navIconStyle(6)} />My Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
-        {(permissions.approvals || permissions.work) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/approvals"}><Link to="/opportunity/approvals"><BadgeCheck className="size-4 shrink-0" style={navIconStyle(7)} />My Pending Work</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {permissions.pipeline && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/pipeline" || pathname === "/opportunity"}><Link to="/opportunity/pipeline"><Kanban className="size-4 shrink-0" style={navIconStyle(5)} />All Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {(permissions.work || permissions.approvals) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/my_work" || pathname === "/opportunity/work"}><Link to="/opportunity/my_work"><UserCheck className="size-4 shrink-0" style={navIconStyle(6)} />My Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {(permissions.approvals || permissions.work) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/my_approvals" || pathname === "/opportunity/approvals"}><Link to="/opportunity/my_approvals"><BadgeCheck className="size-4 shrink-0" style={navIconStyle(7)} />My Pending Work<PendingWorkCount pathname={pathname} /></Link></SidebarMenuSubButton></SidebarMenuSubItem>}
       </SidebarMenuSub>
       </CollapsibleContent>
     </SidebarMenuItem>
