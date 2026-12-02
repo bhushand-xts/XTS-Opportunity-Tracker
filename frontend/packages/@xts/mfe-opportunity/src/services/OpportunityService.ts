@@ -77,7 +77,7 @@ interface BackendOpportunity {
   ownerId: number | null; createdBy?: number | null; assignedTo: number | null; priority: string | null; serviceLine: string | null;
   solicitationNumber: string | null; issuingAgency: string | null; procurementContact: string | null;
   queDueDate: string | null; submissionMethod: string | null; contractTerm: string | null; incumbentVendor: string | null;
-  preBidMeeting: number | null; documentType: string | null; fileName: string | null; filePath: string | null; docSubmissionFormat: string | null;
+  preBidMeeting: number | null; documentType: string | null; fileName: string | null; filePath: string | null;
   evaluationBasis: string | null; opportunityDescription: string | null; leadReceivedDate: string | null;
   proposalDueDate: string | null; estimatedValue: number | null; estimatedValueUsd?: number | null; currencyId: number | null; rfpType: number | null;
   workflowComment: string | null; workflowReasonCodeId?: number | null; clientName: string | null; accountTypeId?: number | null; accountType: string | null; industryId?: number | null; sector: string | null;
@@ -174,7 +174,7 @@ function mapOpportunity(o: BackendOpportunity, directory: DirectoryUser[], curre
       },
       dates: { issueDate: o.leadReceivedDate ?? '', questionsDue: o.queDueDate ?? '', proposalDue: o.proposalDueDate ?? '', submissionDeadline: o.proposalDueDate ?? '', additionalDeadline: '', additionalDeadlineLabel: '' },
       context: { instructions: '', submissionRequirements: '', opportunityOverview: o.opportunityDescription ?? '', scopeOfWork: '', requirements: '', notes: o.workflowComment ?? '' },
-      rfp: { type: rfpType(o.rfpType), questionnaireTypeId: o.rfpType === 1 ? o.proposalQuestionnaireTypeIds?.find((id): id is 1 | 2 => id === 1 || id === 2) ?? null : null, source: o.fileName ? { id: o.filePath ?? o.fileName, name: o.fileName, storagePath: o.filePath ?? undefined, downloadUrl: null } : null, extraction: null, questions: questions.filter(q => q.masterQuestionId === null), sections: questions.filter(q => q.masterQuestionId !== null).map(q => ({ key: String(q.masterQuestionId), instructions: q.text })), submissionFormat: 'TECHNICAL_COST', outputFormat: 'PDF', evaluation: o.evaluationBasis ?? '' },
+      rfp: { type: rfpType(o.rfpType), questionnaireTypeId: o.rfpType === 1 ? o.proposalQuestionnaireTypeIds?.find((id): id is 1 | 2 => id === 1 || id === 2) ?? null : null, source: o.fileName ? { id: o.filePath ?? o.fileName, name: o.fileName, storagePath: o.filePath ?? undefined, downloadUrl: null } : null, extraction: null, questions: questions.filter(q => q.masterQuestionId === null), sections: questions.filter(q => q.masterQuestionId !== null).map(q => ({ key: String(q.masterQuestionId), instructions: q.text })), submissionFormat: 'TECHNICAL_COST', evaluation: o.evaluationBasis ?? '' },
     },
     client, visibleModules: o.stageId != null && o.stageId >= 3 || o.estimation || actions(o).includes('EDIT_ESTIMATION') ? ['overview', 'scope', 'estimation', 'activity'] : ['overview', 'activity'],
     responses: (o.responses ?? []).map(response => ({
@@ -221,7 +221,6 @@ function saveInput(command: SaveCommand) {
     // Only an uploaded document has a UUID; a reloaded record's source id is its file
     // name, so leave the field out (no change) rather than detaching the existing link.
     sourceDocumentId: !form.rfp.source ? null : UUID.test(form.rfp.source.id) ? form.rfp.source.id : undefined,
-    docSubmissionFormat: form.rfp.outputFormat,
     evaluationBasis: form.rfp.evaluation || null,
   };
 }

@@ -298,6 +298,7 @@ export function ReportFiltersCard({
 export function ReportCardHeader({
   icon: Icon,
   title,
+  search,
   period,
   onExcel,
   onPdf,
@@ -305,6 +306,7 @@ export function ReportCardHeader({
 }: {
   icon: LucideIcon;
   title: ReactNode;
+  search?: ReactNode;
   period?: { start: Date; end: Date };
   onExcel?: () => void;
   onPdf?: () => void;
@@ -314,6 +316,7 @@ export function ReportCardHeader({
     <div className="flex flex-wrap items-center gap-2 px-6 py-3.5" style={REPORT_CARD_HEADER_STYLE}>
       <Icon className="size-5 shrink-0 text-primary" strokeWidth={2.5} fill="currentColor" fillOpacity={0.2} />
       <h2 className="flex-1 text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
+      {search}
       {period && (
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <CalendarRange className="size-3.5" />

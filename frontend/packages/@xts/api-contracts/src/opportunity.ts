@@ -31,7 +31,7 @@ export interface RfpDraft {
   questionnaireTypeId?: 1 | 2 | null;
   extraction: { id: string; state: 'PROCESSING' | 'SUCCEEDED' | 'FAILED'; error: string | null } | null;
   questions: PreparedQuestion[]; sections: ProposalSection[];
-  submissionFormat: 'TECHNICAL_COST' | 'COMBINED'; outputFormat: 'PDF' | 'DOCX' | 'PPTX';
+  submissionFormat: 'TECHNICAL_COST' | 'COMBINED';
   evaluation: string;
 }
 export interface OpportunityDraft {

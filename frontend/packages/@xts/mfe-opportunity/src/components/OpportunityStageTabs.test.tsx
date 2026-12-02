@@ -9,7 +9,7 @@ import { OpportunityDetailsPage } from './OpportunityDetailsPage';
 
 afterEach(cleanup);
 
-const tabs = ['RFP Q&A', 'Scope & Assessment', 'Estimate', 'Documents', 'Activity'];
+const tabs = ['RFP Q&A', 'Scope & Assessment', 'Estimate'];
 
 function mount(opportunity: OpportunityDetail, review = false, decide = vi.fn(async () => opportunity)) {
   const service = { ...productionOpportunityService, detail: vi.fn(async () => opportunity), decide };
@@ -23,7 +23,7 @@ function mount(opportunity: OpportunityDetail, review = false, decide = vi.fn(as
 }
 
 it.each([[1, 1], [1, 2], [1, 3], [2, 4], [2, 5], [2, 6]])(
-  'shows only an availability message in the five later tabs during stage %s / substage %s', async (stageId, subStageId) => {
+  'keeps preparation tabs locked but opens Activity during stage %s / substage %s', async (stageId, subStageId) => {
     mount(fixtureOpportunity({ stageId, subStageId }));
     await screen.findByRole('heading', { name: 'Available after CEO approval' });
     const sidebar = screen.getByRole('complementary', { name: 'Opportunity approval and progress' });
@@ -41,6 +41,10 @@ it.each([[1, 1], [1, 2], [1, 3], [2, 4], [2, 5], [2, 6]])(
       expect(content.queryByRole('button')).not.toBeInTheDocument();
       expect(content.queryByText('Opportunity created')).not.toBeInTheDocument();
     }
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Activity' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByText('Activity & decisions')).toBeVisible();
+    expect(screen.queryByText('Available after CEO approval')).not.toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Overview' }));
     expect(await screen.findByText('Opportunity progress')).toBeVisible();
     await waitFor(() => expect(screen.queryByText('Available after CEO approval')).not.toBeInTheDocument());

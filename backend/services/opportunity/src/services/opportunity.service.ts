@@ -567,7 +567,7 @@ async function transitionWorkflowCore(
     if (version.currencyCode !== ESTIMATION_CURRENCY_CODE) throw validationFailed('The selected estimation uses a different currency. Save a new estimation before submitting.');
     const currentEstimate = await repository.findEstimation(opportunityId);
     if (!currentEstimate) throw conflict('The current estimate is unavailable. Refresh before submitting.');
-    const note = [comment?.trim(), `Estimation: ${version.name} (V${version.version})`].filter(Boolean).join('\n');
+    const note = comment?.trim() || null;
     return repository.transitionWorkflow(opportunityId, 4, 8, null, userId, note, null, audit,
       { stageId: opportunity.stageId, subStageId: opportunity.subStageId, estimationRevision: currentEstimate.revision, selectedVersionId: version.id, selectedRevision: version.revision });
   }

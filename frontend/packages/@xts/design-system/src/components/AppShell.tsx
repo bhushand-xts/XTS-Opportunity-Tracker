@@ -70,7 +70,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth, type AppPermission } from "@/lib/auth";
 import { GET_NAV_MENUS } from "@/lib/nav.queries";
-import { GET_OPPORTUNITY_MENUS, opportunityMenuArea, opportunityMenuPermissions, resolveOpportunityMenus, type OpportunityMenuRecord } from "@/lib/opportunityMenu";
+import { canonicalOpportunityPath, GET_OPPORTUNITY_MENUS, opportunityMenuArea, opportunityMenuPermissions, resolveOpportunityMenus, type OpportunityMenuRecord } from "@/lib/opportunityMenu";
 import { usePageTitle } from "@/lib/pageTitle";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -221,7 +221,7 @@ function useDevNavPreview(): boolean {
  * used to auto-expand a branch that contains the current page, same as the
  * static nav's activeGroupLabel does for AdminNavGroup. */
 function containsRoute(menu: NavMenuNode, pathname: string): boolean {
-  if (menu.routePath === pathname) return true;
+  if (menu.routePath === pathname || (menu.routePath !== null && canonicalOpportunityPath(menu.routePath) === pathname)) return true;
   return (menu.children ?? []).some((child) => containsRoute(child, pathname));
 }
 
@@ -249,7 +249,7 @@ function DynamicNavNode({
   const Icon = resolveDynamicNavIcon(menu.icon);
   const children = menu.children ?? [];
   const hasChildren = children.length > 0;
-  const active = !hasChildren && menu.routePath !== null && pathname === menu.routePath;
+  const active = !hasChildren && menu.routePath !== null && pathname === (canonicalOpportunityPath(menu.routePath) ?? menu.routePath);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(() => containsRoute(menu, pathname));
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
@@ -511,6 +511,9 @@ function OpportunityMenuLink({
   const menus = resolveOpportunityMenus(data?.menus ?? []);
   const permissions = opportunityMenuPermissions(data?.menus ?? [], hasPermission);
   const menu = permissions.view ? menus.find(record => opportunityMenuArea(record) === 'opportunities' && hasPermission(record.menuKey, 'view')) : undefined;
+  const childMenu = (area: 'pipeline' | 'work' | 'approvals') => menus.find(record =>
+    opportunityMenuArea(record) === area && record.parentId !== null && hasPermission(record.menuKey, 'view')
+  );
   if (error && !menu) return (
     <SidebarMenuItem>
       <SidebarMenuButton onClick={() => void refetch().catch(() => undefined)} disabled={loading} tooltip="Retry loading Opportunities menu">
@@ -537,9 +540,9 @@ function OpportunityMenuLink({
       </CollapsibleTrigger>
       <CollapsibleContent>
       <SidebarMenuSub>
-        {permissions.pipeline && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity"}><Link to="/opportunity"><Kanban className="size-4 shrink-0" style={navIconStyle(5)} />All Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
-        {(permissions.work || permissions.approvals) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/work"}><Link to="/opportunity/work"><UserCheck className="size-4 shrink-0" style={navIconStyle(6)} />My Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
-        {(permissions.approvals || permissions.work) && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === "/opportunity/approvals"}><Link to="/opportunity/approvals"><BadgeCheck className="size-4 shrink-0" style={navIconStyle(7)} />My Pending Work</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {permissions.pipeline && childMenu('pipeline')?.routePath && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === (canonicalOpportunityPath(childMenu('pipeline')!.routePath!) ?? childMenu('pipeline')!.routePath!)}><Link to={canonicalOpportunityPath(childMenu('pipeline')!.routePath!) ?? childMenu('pipeline')!.routePath!}><Kanban className="size-4 shrink-0" style={navIconStyle(5)} />All Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {permissions.work && childMenu('work')?.routePath && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === (canonicalOpportunityPath(childMenu('work')!.routePath!) ?? childMenu('work')!.routePath!)}><Link to={canonicalOpportunityPath(childMenu('work')!.routePath!) ?? childMenu('work')!.routePath!}><UserCheck className="size-4 shrink-0" style={navIconStyle(6)} />My Opportunities</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
+        {permissions.approvals && childMenu('approvals')?.routePath && <SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === (canonicalOpportunityPath(childMenu('approvals')!.routePath!) ?? childMenu('approvals')!.routePath!)}><Link to={canonicalOpportunityPath(childMenu('approvals')!.routePath!) ?? childMenu('approvals')!.routePath!}><BadgeCheck className="size-4 shrink-0" style={navIconStyle(7)} />My Pending Work</Link></SidebarMenuSubButton></SidebarMenuSubItem>}
       </SidebarMenuSub>
       </CollapsibleContent>
     </SidebarMenuItem>

@@ -142,6 +142,7 @@
 .opp-card-title { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .opp-card-client { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opp-card-number .opp-opportunity-number { gap: 2px 4px; padding: 2px 5px; }
+.opp-card-number .opp-opportunity-number > span { color: #334155; font-weight: 600; }
 .opp-card-title { -webkit-line-clamp: 1; }
 /* Contain positioned card labels within the lane so they cannot expand the outer page. */
 .opp-lane-cards { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: #a4adbf transparent; padding-right: 3px; }
@@ -162,7 +163,10 @@
 .opp-detail-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,330px); gap: 12px; align-items: start; }
 .opp-detail-workspace { min-width: 0; container-type: inline-size; }
 .opp-detail-sidebar { display: grid; gap: 8px; min-width: 0; align-self: start; position: sticky; top: 12px; }
-.opp-overview { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.3fr); gap: 12px; align-items: start; }
+.opp-overview { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.3fr); gap: 12px; align-items: stretch; }
+.opp-overview > :first-child { display: flex; flex-direction: column; min-height: 100%; }
+.opp-overview > :first-child > .opp-panel:last-child { display: flex; flex: 1 1 auto; flex-direction: column; }
+.opp-overview > :first-child > .opp-panel:last-child > :nth-child(2) { flex: 1 1 auto; }
 /* Below this, the fixed-ish 260-300px sidebar column leaves the main workspace too narrow (its
    own content, e.g. .opp-overview, has already dropped to one column well before this point) —
    so the actions/progress sidebar moves below the tab content instead of squeezing beside it. */
@@ -203,13 +207,45 @@
   .opp-assessment-chart { border-top: 0; border-left: 1px solid hsl(var(--border)); padding-top: 0; padding-left: 16px; }
 }
 @container (max-width: 700px) { .opp-detail-workspace .opp-overview, .opp-detail-workspace .opp-assignment { grid-template-columns: minmax(0,1fr); } }
-.opp-values { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px 12px; margin-top: 8px; }.opp-values dt { color: hsl(var(--muted-foreground)); font-size: 12px; margin-bottom: 2px; }.opp-values dd { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.opp-values { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px 12px; margin-top: 8px; }.opp-values dt { display: flex; align-items: center; gap: 5px; color: #475569; font-size: 11px; font-weight: 600; line-height: 16px; margin-bottom: 2px; }.opp-values dt::before { content: ""; width: 5px; height: 5px; flex: 0 0 5px; border-radius: 999px; background: var(--opp-field-accent, #64748b); }.opp-values dd { color: hsl(var(--foreground)); font-size: 13px; font-weight: 500; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.opp-solicitation .opp-values { --opp-field-accent: #4f72d8; }
+.opp-scope-summary .opp-values { --opp-field-accent: #cf4d80; }
+.opp-record-details > div:not(.opp-record-status) > dt { color: #5b4a97; font-size: 11px; font-weight: 600; line-height: 16px; }
+.opp-record-details > div:not(.opp-record-status) > dd { color: hsl(var(--foreground)); font-size: 13px; font-weight: 500; line-height: 19px; }
+.opp-record-details > .opp-record-budget { border-radius: 8px; background: #f8f6ff; padding: 7px 9px; }
+.opp-record-status > dt { color: #5b4a97; font-size: 11px; font-weight: 600; line-height: 16px; }
+.opp-record-status-badge { border-color: #d9d2f0; background: #f7f5ff; color: #5b4a97; font-weight: 600; }
+.opp-estimation-view-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #f1d6a5; border-radius: 999px; background: #fffaf0; padding: 4px 9px; color: #a45508; font-size: 11px; font-weight: 600; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease; }
+.opp-estimation-view-link:hover { border-color: #e9bd72; background: #fff3d9; }
+.opp-panel.opp-amber > :first-child { min-width: 0; }
+.opp-panel.opp-amber > :first-child > div { min-width: 0; }
+.opp-panel.opp-amber > :first-child h3 { color: #7c3d0b; font-weight: 650; }
+.opp-record-details .opp-record-title { color: #171c36; }
+.opp-record-details .opp-record-reference { color: #58627d; font-weight: 500; }
+.opp-record-details > div:not(.opp-record-status) > dt { letter-spacing: .01em; }
+.opp-record-details > div:not(.opp-record-status) > dd { letter-spacing: -.01em; }
+.opp-record-details > .opp-record-budget { border: 1px solid #dce5ff; background: linear-gradient(110deg, #f0f4ff 0%, #f7f8ff 100%); }
+.opp-record-budget > dd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.opp-client-summary { border-radius: 8px; background: linear-gradient(110deg, #eff9f5 0%, #f8fcfa 100%); padding: 8px 9px; }
+.opp-client-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 18px; }
+.opp-client-fields > div { min-width: 0; }
+.opp-client-fields dt { margin-bottom: 3px; color: #16715b; font-size: 11px; font-weight: 650; line-height: 16px; }
+.opp-client-fields dd { color: #142f2a; font-size: 13px; font-weight: 550; line-height: 19px; overflow-wrap: anywhere; }
+.opp-client-contact-field, .opp-client-location-field { grid-column: 1 / -1; }
+.opp-client-contact-field dd { display: flex; align-items: center; gap: 8px; }
+.opp-client-contact-field dd > span:last-child { min-width: 0; }
+.opp-client-location-field { border-top: 1px solid #d6e9e1; padding-top: 8px; }
+@container (max-width: 460px) { .opp-client-fields { grid-template-columns: minmax(0,1fr); gap: 9px; }.opp-client-contact-field, .opp-client-location-field { grid-column: auto; } }
 .opp-scope-summary .opp-values:first-of-type > div:first-child { grid-column: 1 / -1; min-width: 0; }
-.opp-scope-summary .opp-values:first-of-type > div:first-child dd { display: -webkit-box; height: 4.5em; max-height: 4.5em; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.opp-scope-summary .opp-values:first-of-type > div:first-child dd { display: -webkit-box; height: 3em; max-height: 3em; overflow: hidden; line-height: 1.5em; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* Use the panel's width, rather than the viewport, to keep the solicitation compact. */
 .opp-solicitation { container: opp-solicitation / inline-size; }
 .opp-panel.opp-solicitation > :first-child { padding: 8px 12px; }
 .opp-panel.opp-solicitation > :nth-child(2) { padding: 10px 12px; }
+.opp-panel.opp-workflow-comment { display: flex; flex-direction: column; height: 148px; min-height: 148px; }
+.opp-panel.opp-workflow-comment > :first-child { flex-shrink: 0; padding: 8px 12px; }
+.opp-panel.opp-workflow-comment > :nth-child(2) { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 10px 12px; }
+.opp-workflow-comment-preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .opp-solicitation .opp-values { grid-template-columns: minmax(0,1fr); gap: 6px 12px; margin-top: 4px; }
 .opp-solicitation .opp-values dt { margin-bottom: 0; line-height: 16px; }
 .opp-solicitation .opp-values dd { line-height: 20px; }
@@ -520,4 +556,15 @@
   .opp-estimation-fit .opp-detail-sidebar > div { flex-shrink: 0; min-height: 0; }
   .opp-estimation-fit .opp-saved-estimations-panel > :nth-child(2) { display: flex; flex-direction: column; min-height: 0; }
   .opp-estimation-fit .opp-saved-estimations-panel ul + div { flex-shrink: 0; }
+}
+/* Keep the opportunity heading and progress visible while only Activity entries scroll. */
+@media (min-width: 961px) {
+  .opp-activity-fit { height: var(--opp-activity-height, calc(100dvh - 184px)); min-height: 0; align-items: stretch; }
+  .opp-activity-fit > .opp-detail-workspace { height: 100%; min-height: 0; }
+  .opp-activity-fit > .opp-detail-workspace > [role="tabpanel"] { height: 100%; }
+  .opp-activity-fit .opp-activity-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .opp-activity-fit .opp-activity-panel > :first-child { flex-shrink: 0; }
+  .opp-activity-fit .opp-activity-panel > :nth-child(2) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; padding: 10px 12px; }
+  .opp-activity-fit .opp-activity-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+  .opp-activity-fit > .opp-detail-sidebar { align-self: stretch; position: static; }
 }

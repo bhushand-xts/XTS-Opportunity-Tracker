@@ -32,7 +32,6 @@ CREATE TABLE tbl_opportunity (
   file_path VARCHAR(100),
   uploaded_by INTEGER,        -- was FK -> mst_user(user_id) in user's DB
   uploaded_dt TIMESTAMP(0),
-  doc_submission_format VARCHAR(100),
   evaluation_basis VARCHAR(100),
   opportunity_description TEXT,
   lead_received_date TIMESTAMP,
@@ -73,7 +72,6 @@ CREATE TABLE tbl_opportunity_tracker (
   file_path VARCHAR(100),
   uploaded_by INTEGER,        -- was FK -> mst_user(user_id) in user's DB
   uploaded_dt TIMESTAMP(0),
-  doc_submission_format VARCHAR(100),
   evaluation_basis VARCHAR(100),
   opportunity_description TEXT,
   lead_received_date TIMESTAMP,

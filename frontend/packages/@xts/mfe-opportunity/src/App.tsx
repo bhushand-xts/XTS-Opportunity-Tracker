@@ -27,9 +27,9 @@ function OpportunityRoutes() {
         <div className={`opportunity-root${isReportRoute ? ' opportunity-summary-root' : ''}`}>
           {isSummaryReportRoute ? <OpportunitySummaryReport /> : isPendingApprovalsRoute ? <PendingApprovalsReport /> : isTrendReportRoute ? <TrendReport /> : <Routes>
             <Route index element={<PipelinePage />} />
+            {/* Both static and Dynamic Nav use the routes configured in Menu Master. */}
             <Route path="work" element={<PipelinePage queue="MY_WORK" />} />
             <Route path="approvals" element={<PipelinePage queue="MY_APPROVALS" />} />
-            {/* Dynamic navigation routes and the opportunity summary report. */}
             <Route path="pipeline" element={<PipelinePage />} />
             <Route path="my_work" element={<PipelinePage queue="MY_WORK" />} />
             <Route path="my_approvals" element={<PipelinePage queue="MY_APPROVALS" />} />

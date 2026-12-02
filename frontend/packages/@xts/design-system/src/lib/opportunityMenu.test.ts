@@ -121,6 +121,14 @@ describe('Opportunity parent and child grants', () => {
       ...denied, view: true, approvals: true, approve: true,
     });
   });
+  it('classifies opportunity child menus from their configured Menu Master routes', () => {
+    const menus = [
+      record({ menuId: 401, menuKey: 'custom_pipeline', menuName: 'All Opportunities', routePath: '/opportunity/pipeline' }),
+      record({ menuId: 402, menuKey: 'custom_work', menuName: 'My Opportunities', routePath: '/opportunity/my_work' }),
+      record({ menuId: 403, menuKey: 'custom_approvals', menuName: 'My Pending Work', routePath: '/opportunity/my_approvals' }),
+    ];
+    expect(menus.map(opportunityMenuArea)).toEqual(['pipeline', 'work', 'approvals']);
+  });
 
   it('requires View on every ancestor using the complete menu catalog', () => {
     const menus = [

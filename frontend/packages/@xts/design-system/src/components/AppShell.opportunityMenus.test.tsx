@@ -21,14 +21,14 @@ vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 
 const menus: OpportunityMenuRecord[] = [
   { menuId: 80, menuName: 'Opportunities', menuKey: 'opportunities', parentId: null, routePath: '/opportunity', icon: null, isActive: true, sortOrder: 1 },
-  { menuId: 81, menuName: 'Pipeline', menuKey: 'pipeline', parentId: 80, routePath: '/opportunity', icon: null, isActive: true, sortOrder: 1 },
-  { menuId: 82, menuName: 'My Work', menuKey: 'my_work', parentId: 80, routePath: '/opportunity/work', icon: null, isActive: true, sortOrder: 2 },
-  { menuId: 83, menuName: 'My Approvals', menuKey: 'my_approvals', parentId: 80, routePath: '/opportunity/approvals', icon: null, isActive: true, sortOrder: 3 },
+  { menuId: 81, menuName: 'All Opportunities', menuKey: 'pipeline', parentId: 80, routePath: '/opportunity/pipeline', icon: null, isActive: true, sortOrder: 1 },
+  { menuId: 82, menuName: 'My Opportunities', menuKey: 'my_work', parentId: 80, routePath: '/opportunity/my_work', icon: null, isActive: true, sortOrder: 2 },
+  { menuId: 83, menuName: 'My Pending Work', menuKey: 'my_approvals', parentId: 80, routePath: '/opportunity/my_approvals', icon: null, isActive: true, sortOrder: 3 },
 ];
 const children = [
-  ['pipeline', 'Pipeline', '/opportunity'],
-  ['my_work', 'My Work', '/opportunity/work'],
-  ['my_approvals', 'My Approvals', '/opportunity/approvals'],
+  ['pipeline', 'All Opportunities', '/opportunity/pipeline'],
+  ['my_work', 'My Opportunities', '/opportunity/my_work'],
+  ['my_approvals', 'My Pending Work', '/opportunity/my_approvals'],
 ] as const;
 
 function mount(records = menus) {
@@ -107,5 +107,21 @@ describe('Opportunities sidebar permission hierarchy', () => {
     expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Opportunities' })).toBeInTheDocument();
     for (const [other, otherLabel] of children) if (other !== key) expect(screen.getByRole('link', { name: otherLabel })).toBeInTheDocument();
+  });
+
+  it('keeps My Pending Work visible without My Opportunities permission', async () => {
+    auth.grants = { opportunities: ['view'], my_approvals: ['view'] };
+    mount();
+
+    expect(await screen.findByRole('link', { name: 'My Pending Work' })).toHaveAttribute('href', '/opportunity/my_approvals');
+    expect(screen.queryByRole('link', { name: 'My Opportunities' })).not.toBeInTheDocument();
+  });
+
+  it('keeps My Opportunities visible without My Pending Work permission', async () => {
+    auth.grants = { opportunities: ['view'], my_work: ['view'] };
+    mount();
+
+    expect(await screen.findByRole('link', { name: 'My Opportunities' })).toHaveAttribute('href', '/opportunity/my_work');
+    expect(screen.queryByRole('link', { name: 'My Pending Work' })).not.toBeInTheDocument();
   });
 });

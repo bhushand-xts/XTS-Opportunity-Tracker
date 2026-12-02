@@ -70,16 +70,22 @@ export function hasOpportunityPermission(menus: OpportunityMenuRecord[], hasPerm
 }
 
 export function opportunityMenuArea(menu: OpportunityMenuRecord): 'opportunities' | 'pipeline' | 'work' | 'approvals' | null {
+  const route = menu.routePath && canonicalOpportunityPath(menu.routePath.replace(/\/$/, ''));
+  if (route) {
+    const segments = route.split('/').filter(Boolean);
+    const suffix = normalize(segments.slice(1).join('/'));
+    if (segments.length === 1) return 'opportunities';
+    if (['work', 'my_work'].includes(suffix)) return 'work';
+    if (['approvals', 'my_approvals'].includes(suffix)) return 'approvals';
+    if (suffix === 'pipeline') return 'pipeline';
+  }
   const keys = [menu.menuKey, menu.menuName].map(normalize);
-  // The Pipeline record may share the root route with Opportunities.
+  // Keep records discoverable before Route Path is configured; navigation
+  // links themselves are rendered only when a route exists.
   if (keys.includes('pipeline')) return 'pipeline';
   if (keys.includes('my_work')) return 'work';
   if (keys.includes('my_approvals')) return 'approvals';
   if (keys.some(key => OPPORTUNITY_KEYS.has(key))) return 'opportunities';
-  const route = menu.routePath && canonicalOpportunityPath(menu.routePath.replace(/\/$/, ''));
-  if (route === '/opportunity/work') return 'work';
-  if (route === '/opportunity/approvals') return 'approvals';
-  if (route === '/opportunity') return 'opportunities';
   return null;
 }
 
@@ -115,9 +121,22 @@ export function opportunityMenuPermissions(menus: OpportunityMenuRecord[], hasPe
   const grantedChild = (area: 'pipeline' | 'work' | 'approvals') => candidates.some(menu =>
     opportunityMenuArea(menu) === area && hasGrantedParent(menu) && hasPermission(menu.menuKey, 'view'));
   const approvals = grantedChild('approvals');
+  const hasChildMenu = (area: 'pipeline' | 'work' | 'approvals') => candidates.some(menu =>
+    opportunityMenuArea(menu) === area && hasGrantedParent(menu));
+  const childAdd = (area: 'pipeline' | 'work' | 'approvals') => candidates.some(menu =>
+    opportunityMenuArea(menu) === area && hasGrantedParent(menu) && hasPermission(menu.menuKey, 'view') && hasPermission(menu.menuKey, 'add'));
+  const parentAdd = parents.some(menu => hasPermission(menu.menuKey, 'add'));
+  // Parent-level Add applies to all opportunity sections, matching parent Edit.
+  // A child-level Add also grants the action within that individual section.
+  const pipelineAdd = parentAdd || (hasChildMenu('pipeline') ? childAdd('pipeline') : false);
+  const workAdd = parentAdd || (hasChildMenu('work') ? childAdd('work') : false);
+  const approvalsAdd = parentAdd || (hasChildMenu('approvals') ? childAdd('approvals') : false);
   return {
     view: parents.length > 0,
-    add: parents.some(menu => hasPermission(menu.menuKey, 'add')),
+    add: parentAdd || pipelineAdd || workAdd || approvalsAdd,
+    pipelineAdd,
+    workAdd,
+    approvalsAdd,
     edit: parents.some(menu => hasPermission(menu.menuKey, 'edit')),
     pipeline: grantedChild('pipeline'),
     work: grantedChild('work'),

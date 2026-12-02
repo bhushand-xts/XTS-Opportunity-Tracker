@@ -645,7 +645,7 @@ test('submission requires a saved selection, rejects cross-opportunity versions 
   assert.equal(save.mock.callCount(), 0);
   assert.equal(transition.mock.callCount(), 1);
   assert.deepEqual(transition.mock.calls[0].arguments.slice(0, 5), [10, 4, 8, null, 7]);
-  assert.match(String(transition.mock.calls[0].arguments[5]), /Estimation: Baseline/);
+  assert.equal(transition.mock.calls[0].arguments[5], 'Ready');
   assert.deepEqual(transition.mock.calls[0].arguments[8], { stageId: 3, subStageId: 7, estimationRevision: 5, selectedVersionId: '1', selectedRevision: 1 });
 });
 

@@ -70,7 +70,10 @@ export function opportunityAccess(userId: number, menus: AccessMenu[], grants: A
   const workView = parentView && has(['work'], 'view');
   const approvalsView = parentView && has(['approvals'], 'view');
   const personalQueueView = workView || approvalsView;
-  const create = parentView && has(['opportunities'], 'add');
+  const create = parentView && (has(['opportunities'], 'add') ||
+    (pipelineView && has(['pipeline'], 'add')) ||
+    (workView && has(['work'], 'add')) ||
+    (approvalsView && has(['approvals'], 'add')));
   const edit = parentView && has(['opportunities'], 'edit');
   const readClients = parentView;
   const roleKeys = role?.isActive === true ? [role.roleCode ?? '', role.roleName].map(normalize) : [];

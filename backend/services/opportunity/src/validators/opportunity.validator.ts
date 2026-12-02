@@ -27,7 +27,6 @@ export interface OpportunityInputLike {
   filePath?: string | null;
   uploadedBy?: number | null;
   uploadedDt?: string | null;
-  docSubmissionFormat?: string | null;
   evaluationBasis?: string | null;
 
   opportunityDescription?: string | null;
@@ -70,7 +69,7 @@ function validateOpportunity(
     opportunityName: 255, priority: 30, serviceLine: 255, solicitationNumber: 50,
     issuingAgency: 255, procurementContact: 50, submissionMethod: 255, contractTerm: 50,
     incumbentVendor: 255, documentType: 50, fileName: 100, filePath: 100,
-    docSubmissionFormat: 100, evaluationBasis: 100,
+    evaluationBasis: 100,
   };
   for (const [key, max] of Object.entries(textLimits)) {
     const value = input[key as keyof OpportunityInputLike];

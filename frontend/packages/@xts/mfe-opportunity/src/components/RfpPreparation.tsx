@@ -265,7 +265,7 @@ export function RfpPreparation({ form, setForm, saved, disabled: readOnly, onUpl
         : current.solicitation,
       rfp: {
         ...current.rfp, type, questionnaireTypeId: type === 'QUESTIONNAIRE' ? 1 : null, source: null, extraction: null, questions: [], sections: [],
-        ...(current.rfp.type === 'GENERIC' ? { submissionFormat: 'TECHNICAL_COST' as const, evaluation: '' } : {}),
+        ...(current.rfp.type === 'GENERIC' ? { evaluation: '' } : {}),
       },
     }));
   }
@@ -426,7 +426,7 @@ export function RfpPreparation({ form, setForm, saved, disabled: readOnly, onUpl
       </div>
       {error && !(rfp.type === 'QUESTIONNAIRE' && extractionEnabled) && <Notice error={error} />}
       {rfp.type === 'GENERIC' && <>
-        <h3 className="font-semibold">Proposal structure</h3><Choice label="Submission format" value={rfp.submissionFormat} options={[{ id: 'TECHNICAL_COST', label: 'Technical + Cost volumes' }, { id: 'COMBINED', label: 'Single combined proposal' }]} onChange={v => update({ submissionFormat: v as RfpDraft['submissionFormat'] })} disabled={locked} />
+        <h3 className="font-semibold">Proposal structure</h3>
         <fieldset className="opp-proposal-sections" disabled={locked}>
           <legend className="text-sm font-medium">Required proposal sections <span className="text-xs font-normal text-muted-foreground">— these become the outline</span></legend>
           <div className="opp-proposal-options">{sections.map(section => <Label key={String(section.id)} className="opp-proposal-option"><Checkbox disabled={locked} checked={rfp.sections.some(s => s.key === String(section.id))} onCheckedChange={checked => { if (checked !== true && saved?.responses?.some(r => r.id === `section-${String(section.id)}` && r.answer) && !window.confirm('Remove this section? The affected response and approval will be invalidated when you save.')) return; update({ sections: checked === true ? [...rfp.sections, { key: String(section.id), instructions: section.question }] : rfp.sections.filter(s => s.key !== String(section.id)) }); }} /><span>{section.question}</span></Label>)}</div>
