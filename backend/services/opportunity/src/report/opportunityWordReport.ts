@@ -3,9 +3,7 @@ import {
   TableRow, TextRun, VerticalAlign, WidthType,
 } from 'docx';
 import JSZip from 'jszip';
-import type { Contact, Estimation, EstimationVersion, OpportunityDetail } from '@xts/api-contracts';
-import { LEAD_SOURCES } from './opportunityOptions';
-import { money, rowAmount } from './workflow';
+import { LEAD_SOURCES, money, rowAmount, type ReportContact as Contact, type ReportEstimation as Estimation, type ReportEstimationVersion as EstimationVersion, type ReportOpportunity as OpportunityDetail } from './reportModel';
 import { REPORT_LOGO_PNG_BASE64, REPORT_LOGO_SIZE } from './reportLogo';
 import { BULLET_REFERENCE, CELL_MARGINS, NUMBER_REFERENCE, TABLE_BORDERS, richTextToDocx, type DocxBlock } from './richTextToDocx';
 
@@ -178,7 +176,7 @@ function estimationSection(estimation: Estimation | null, version: EstimationVer
   const tables = estimation ? estimateTables(estimation) : null;
   const half = CONTENT_WIDTH / 2, labelWidth = 1900, valueWidth = half - labelWidth;
   const summary: [string, string, string, string][] = [
-    ['Estimate', text(version?.name), 'Version', version ? String(version.version) : ''],
+    ['Estimate', text(version?.name), 'Version', text(version?.version)],
     ['Created by', text(version?.createdByName), 'Currency', estimation ? text(version?.currencyCode) || 'USD' : ''],
     ['Total cost', estimation ? centsToMoney(tables!.totalCost) : '', 'Total effort', tables ? `${quantity(tables.totalEffort)} person-weeks` : ''],
   ];
@@ -216,7 +214,7 @@ function estimationSection(estimation: Estimation | null, version: EstimationVer
 async function questionsSection(o: OpportunityDetail): Promise<DocxBlock[]> {
   const responses = o.responses ?? [];
   const questionnaire = o.form.rfp.type === 'QUESTIONNAIRE';
-  const groups = new Map<string, typeof responses>();
+  const groups = new Map<string, NonNullable<OpportunityDetail['responses']>>();
   for (const response of responses) {
     const category = questionnaire ? response.category?.trim() || response.sourceReference?.trim() || 'Other' : '';
     groups.set(category, [...(groups.get(category) ?? []), response]);
@@ -251,7 +249,7 @@ async function scopeSection(o: OpportunityDetail): Promise<DocxBlock[]> {
     heading2('6.2 Project Alignment'),
     ...alignment.map(item => new Paragraph({ numbering: { reference: BULLET_REFERENCE, level: 0 }, spacing: { after: 40 }, children: [new TextRun(text(item.text))] })),
     heading2('Risk'),
-    gridTable([7338, CONTENT_WIDTH - 7338], ['Risk Description', 'Impact'], risks.map(item => [text(item.description), PRIORITIES[item.severity] ?? text(item.severity)]), { firstColumnBold: true }),
+    gridTable([7338, CONTENT_WIDTH - 7338], ['Risk Description', 'Impact'], risks.map(item => [text(item.description), (item.severity && PRIORITIES[item.severity]) || text(item.severity)]), { firstColumnBold: true }),
   ];
 }
 
@@ -261,8 +259,8 @@ export interface OpportunityReportInput {
   estimationVersion: EstimationVersion | null;
 }
 
-/** Builds the "Opportunity & RFP Response" Word document for one opportunity. */
-export async function buildOpportunityReport({ opportunity: o, estimationVersion }: OpportunityReportInput): Promise<Blob> {
+/** Builds the "Opportunity & RFP Response" Word document (.docx bytes) for one opportunity. */
+export async function buildOpportunityReport({ opportunity: o, estimationVersion }: OpportunityReportInput): Promise<Buffer> {
   const f = o.form, client = o.client, solicitation = f.solicitation;
   const leadSource = LEAD_SOURCES.find(source => source.id === f.leadSource)?.label ?? text(f.leadSource);
   const serviceLine = f.serviceLine === 'Other' ? text(f.serviceLineOther) || 'Other' : text(f.serviceLine);
@@ -310,7 +308,7 @@ export async function buildOpportunityReport({ opportunity: o, estimationVersion
     heading1('3. RFP Type'),
     fieldTable([
       ['Selected type', f.rfp.type ? RFP_TYPE_LABELS[f.rfp.type] : ''],
-      ...(!questionnaire && f.rfp.sections.length ? [['Proposal sections', f.rfp.sections.map((section, index) => `${index + 1}. ${text(section.instructions)}`).join('\n')] as [string, string]] : []),
+      ...(!questionnaire && f.rfp.sections.length ? [['Proposal sections', f.rfp.sections.map((section, index) => `${index + 1}. ${text(section?.instructions)}`).join('\n')] as [string, string]] : []),
     ]),
 
     heading1('4. Solicitation & Procurement Details'),
@@ -333,10 +331,10 @@ export async function buildOpportunityReport({ opportunity: o, estimationVersion
 
     ...await questionsSection(o),
     ...await scopeSection(o),
-    ...estimationSection(o.estimation, o.estimation ? estimationVersion : null),
+    ...estimationSection(o.estimation ?? null, o.estimation ? estimationVersion : null),
   ];
 
-  const logo = Uint8Array.from(atob(REPORT_LOGO_PNG_BASE64), c => c.charCodeAt(0));
+  const logo = Buffer.from(REPORT_LOGO_PNG_BASE64, 'base64');
   const listLevels = (format: (typeof LevelFormat)[keyof typeof LevelFormat]) => Array.from({ length: 5 }, (_, level) => ({
     level, format, text: format === LevelFormat.BULLET ? ['•', '◦', '▪', '•', '◦'][level] : `%${level + 1}.`, alignment: AlignmentType.LEFT,
     style: { paragraph: { indent: { left: 540 + level * 360, hanging: 270 } } },
@@ -364,26 +362,32 @@ export async function buildOpportunityReport({ opportunity: o, estimationVersion
       children,
     }],
   });
-  return withoutFolderEntries(await Packer.toBlob(document));
+  return withoutFolderEntries(await Packer.toBuffer(document));
 }
 
 /** Word files containing ZIP folder entries can fail to open through SharePoint/OneDrive; keep only the file parts. */
-async function withoutFolderEntries(blob: Blob): Promise<Blob> {
-  const source = await JSZip.loadAsync(await blobBytes(blob));
+async function withoutFolderEntries(docx: Buffer): Promise<Buffer> {
+  const source = await JSZip.loadAsync(docx);
   const clean = new JSZip();
   for (const entry of Object.values(source.files)) {
     if (!entry.dir) clean.file(entry.name, await entry.async('uint8array'), { createFolders: false });
   }
-  return clean.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
+  return clean.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-function blobBytes(blob: Blob): Promise<ArrayBuffer> {
-  if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsArrayBuffer(blob);
+/**
+ * Builds one small throw-away report so the first real download does not pay the one-time cost of
+ * loading the Word, HTML and ZIP code paths. Called once when the service starts.
+ */
+export async function warmUpReportBuilder(): Promise<void> {
+  await buildOpportunityReport({
+    opportunity: {
+      id: '0', form: { solicitation: {}, dates: {}, rfp: { type: 'QUESTIONNAIRE', evaluation: '', sections: [] } },
+      responses: [{ title: 'Warm-up', answer: '<p><strong>a</strong></p><ul><li>b</li></ul><figure class="table"><table><tbody><tr><td style="text-align:center">c</td></tr></tbody></table></figure>' }],
+      scope: { summary: '<p>scope</p>', alignment: [], risks: [] },
+      estimation: { rows: [{ id: 'grid-1-A', workItem: 'P — A', hours: '1', people: 1, hourlyRate: '1' }], rates: [{ roleCode: 'A', rate: '1', rateType: 'monthly' }], grid: { phaseIds: [1], roleCodes: ['A'], durations: [{ phaseId: 1, weeks: '1' }], allocations: [{ phaseId: 1, roleCode: 'A', effort: '1' }] } },
+    },
+    estimationVersion: null,
   });
 }
 

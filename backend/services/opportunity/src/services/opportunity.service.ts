@@ -102,12 +102,64 @@ function downstreamOfStage(stageId: number | null): 'CREATOR' | WorkflowRole {
   return 'CREATOR';
 }
 
+type WorkflowStep = { stageId: number | null; subStageId: number | null };
+export type WorkflowEmailAudience = WorkflowRole | 'CREATOR' | 'OWNER';
+
+/**
+ * Who is emailed when an opportunity moves from `from` to `to`.
+ * The primary recipient is unchanged: the role that must act next, or — when no new role takes
+ * over — whoever handed the opportunity to the current stage. On top of that, people who need to
+ * know about the decision are copied (e.g. the Approver on bids and outcomes, the creator and owner
+ * on rejections and Won/Lost), so no action ends with only the person who clicked being told.
+ */
+export function workflowEmailAudience(from: WorkflowStep, to: WorkflowStep, notifyCurrentReviewer = false): WorkflowEmailAudience[] {
+  const audience = new Set<WorkflowEmailAudience>();
+  const oldRole = actorRoleForStage(from.stageId);
+  const newRole = actorRoleForStage(to.stageId);
+  const advancing = newRole !== null && (newRole !== oldRole || notifyCurrentReviewer);
+  audience.add(advancing ? newRole : downstreamOfStage(from.stageId));
+  // Corrections returned for review only go to the reviewer.
+  if (notifyCurrentReviewer) return [...audience];
+  const stakeholders = () => { audience.add('CREATOR'); audience.add('OWNER'); };
+  const salesPhase = (stageId: number | null) => stageId === 5 || stageId === 6 || stageId === 10;
+  // Final outcomes — Won, Lost, No-Bid / Declined (rejected or closed).
+  if (to.stageId === 7 || to.stageId === 8 || to.stageId === 9) { stakeholders(); audience.add('CEO'); audience.add('SALES_HEAD'); }
+  // Bid submitted, under negotiation and resumed bids keep the Approver informed.
+  if (salesPhase(from.stageId) && salesPhase(to.stageId)) { stakeholders(); audience.add('CEO'); }
+  // Sales Head's own review (request changes / hold) also informs the owner.
+  if (from.stageId === 1 && to.stageId === 1) stakeholders();
+  // Approver's Go decision: the Sales Head learns the opportunity moved to estimation.
+  if (from.stageId === 2 && to.stageId === 3) audience.add('SALES_HEAD');
+  // Estimate approved: the Estimation Team learns their estimate was accepted.
+  if (from.stageId === 4 && to.stageId === 5) audience.add('ESTIMATION');
+  // Estimate put on hold: the Sales Head is waiting on it too.
+  if (from.stageId === 4 && to.stageId === 4 && to.subStageId === 9) audience.add('SALES_HEAD');
+  // Estimation revision request decided (approved → estimation, declined → negotiation): both sides hear.
+  if (from.stageId === 4 && from.subStageId === 5) { audience.add('SALES_HEAD'); audience.add('ESTIMATION'); }
+  return [...audience];
+}
+
+async function workflowEmailRecipients(audience: WorkflowEmailAudience[], opportunity: { createdBy?: number | null; ownerId?: number | null }) {
+  const people = await Promise.all(audience.map(async member => {
+    // Creator and owner are informed even when they are the person who acted (e.g. a Sales Head
+    // closing an opportunity they created) — a status change is still worth a record for them.
+    if (member === 'CREATOR') return opportunity.createdBy ? [await userService.findUser(opportunity.createdBy)] : [];
+    if (member === 'OWNER') return opportunity.ownerId ? [await userService.findUser(opportunity.ownerId)] : [];
+    const roleId = await repository.findRoleIdByName(ROLE_NAMES[member]);
+    return roleId ? userService.findActiveUsersByRole(roleId) : [];
+  }));
+  const seen = new Set<string>();
+  return people.flat()
+    .map(user => ({ email: user?.email, name: userName(user ?? null) }))
+    .filter((recipient): recipient is { email: string; name: string } => !!recipient.email && !seen.has(recipient.email) && !!seen.add(recipient.email));
+}
+
 // Best-effort: the transition is already saved by the time this runs, so a
 // notification failure never undoes the decision.
 // `notifyCurrentReviewer`: send to the role that acts on the opportunity's
 // current stage even when the stage didn't change — used when saved
 // corrections return an opportunity to its reviewer (Sales Head / CEO).
-async function notifyWorkflowTransition(opportunityId: number, userId: number, previousStageId: number | null, comment: string | null,
+async function notifyWorkflowTransition(opportunityId: number, userId: number, previous: WorkflowStep, comment: string | null,
   notifyCurrentReviewer = false) {
   try {
     const [opportunity, actor] = await Promise.all([
@@ -115,27 +167,8 @@ async function notifyWorkflowTransition(opportunityId: number, userId: number, p
       userService.findUser(userId),
     ]);
     if (!opportunity) return;
-    const oldRole = actorRoleForStage(previousStageId);
-    const newRole = actorRoleForStage(opportunity.stageId);
-    const advancing = newRole !== null && (newRole !== oldRole || notifyCurrentReviewer);
-    const target = advancing ? newRole : downstreamOfStage(previousStageId);
-
-    let recipients: { email: string; name: string }[];
-    if (target === 'CREATOR') {
-      // Unlike notifyOpportunityCreated (where excluding the actor makes sense —
-      // nobody needs telling about their own action), a status change is
-      // informational for whoever owns the opportunity even if they also
-      // happen to be the one acting on it (e.g. a Sales Head reviewing an
-      // opportunity they created themselves) — so this does NOT exclude the actor.
-      const creator = opportunity.createdBy ? await userService.findUser(opportunity.createdBy) : null;
-      recipients = creator?.email ? [{ email: creator.email, name: userName(creator) }] : [];
-    } else {
-      const roleId = await repository.findRoleIdByName(ROLE_NAMES[target]);
-      const users = roleId ? await userService.findActiveUsersByRole(roleId) : [];
-      const seen = new Set<string>();
-      recipients = users.map(user => ({ email: user.email, name: userName(user) }))
-        .filter((recipient): recipient is { email: string; name: string } => !!recipient.email && !seen.has(recipient.email) && !!seen.add(recipient.email));
-    }
+    const audience = workflowEmailAudience(previous, { stageId: opportunity.stageId, subStageId: opportunity.subStageId }, notifyCurrentReviewer);
+    const recipients = await workflowEmailRecipients(audience, opportunity);
     if (!recipients.length) return;
 
     const [stageName, subStageName, currencyCode] = await Promise.all([
@@ -487,7 +520,7 @@ async function transitionWorkflow(
   const result = await transitionWorkflowCore(opportunityId, action, comment, opportunityDescription, ctx, reasonCodeId, requiresRevisedEstimation, estimation, estimationVersionId);
   if (result && before) {
     const userId = (await accessFor(ctx)).userId;
-    void notifyWorkflowTransition(opportunityId, userId, before.stageId, comment);
+    void notifyWorkflowTransition(opportunityId, userId, { stageId: before.stageId, subStageId: before.subStageId }, comment);
   }
   return result;
 }
@@ -654,7 +687,7 @@ function notifyIfReturnedForReview(opportunityId: number, userId: number,
   after: { stageId?: number | null; subStageId?: number | null } | null | undefined) {
   if (!after || (after.stageId === before.stageId && after.subStageId === before.subStageId)) return;
   const reviewer = after.stageId === 2 ? 'CEO' : 'Sales Head';
-  void notifyWorkflowTransition(opportunityId, userId, before.stageId, `Opportunity updated and sent to ${reviewer} for review.`, true);
+  void notifyWorkflowTransition(opportunityId, userId, before, `Opportunity updated and sent to ${reviewer} for review.`, true);
 }
 
 async function validateActiveOwner(ownerId: number | null | undefined) {

@@ -1,8 +1,17 @@
+/// <reference lib="dom" />
 import {
   AlignmentType, BorderStyle, ExternalHyperlink, ImageRun, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType,
   type IRunOptions, type ParagraphChild,
 } from 'docx';
-import { isRichText, sanitizeScopeHtml } from './richText';
+// The HTML is parsed on the server with linkedom (a small, fast DOM implementation); the "dom" lib above provides its types.
+import { imageSize } from 'image-size';
+import { DOMParser as LinkedomParser } from 'linkedom';
+import { sanitizeScopeHtml } from '../lib/richText';
+
+// DOM node types (jsdom exposes the same values as the browser).
+const TEXT_NODE = 3, ELEMENT_NODE = 1;
+/** Scopes and answers saved by the rich-text editor are HTML; older ones are plain text. */
+const isRichText = (value: string) => /<\/?[a-z][\s\S]*>/i.test(value);
 
 /** Word content produced from the rich-text (CKEditor) Scope and Answer fields. */
 export type DocxBlock = Paragraph | Table;
@@ -52,9 +61,9 @@ export function cssColorToHex(value: string | null | undefined): string | undefi
     const channel = (t: number) => {
       if (t < 0) t += 1; if (t > 1) t -= 1;
       const v = t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
-      return Math.round(v * 255).toString(16).padStart(2, '0');
+      return Math.round(v * 255 + 1e-9).toString(16).padStart(2, '0'); // epsilon: 76.4999… must round like 76.5
     };
-    return (s === 0 ? [l, l, l].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('') : channel(h + 1 / 3) + channel(h) + channel(h - 1 / 3)).toUpperCase();
+    return (s === 0 ? [l, l, l].map(v => Math.round(v * 255 + 1e-9).toString(16).padStart(2, '0')).join('') : channel(h + 1 / 3) + channel(h) + channel(h - 1 / 3)).toUpperCase();
   }
   const named: Record<string, string> = { black: '000000', white: 'FFFFFF', red: 'FF0000', green: '008000', blue: '0000FF', yellow: 'FFFF00', orange: 'FFA500', purple: '800080', gray: '808080', grey: '808080' };
   return named[color];
@@ -106,28 +115,18 @@ function styleFor(el: HTMLElement, base: RunStyle): RunStyle {
   return style;
 }
 
-/** Decodes a data: URL image; WebP (not supported by Word) is re-encoded as PNG. */
+/**
+ * Decodes an embedded (data: URL) PNG, JPEG, GIF or BMP image and reads its size.
+ * WebP cannot be embedded in Word, so it is shown as an "[Image]" placeholder.
+ */
 async function loadImage(src: string): Promise<{ type: 'png' | 'jpg' | 'gif' | 'bmp'; data: Uint8Array; width: number; height: number } | null> {
-  const match = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,(.+)$/i.exec(src);
+  const match = /^data:image\/(png|jpe?g|gif|bmp);base64,(.+)$/i.exec(src);
   if (!match) return null;
-  const binary = atob(match[2].replace(/\s/g, ''));
-  let data = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
-  let kind = match[1].toLowerCase();
-  const blob = new Blob([data], { type: `image/${kind === 'jpg' ? 'jpeg' : kind}` });
-  const bitmap = await createImageBitmap(blob);
-  const { width, height } = bitmap;
-  if (kind === 'webp') {
-    const canvas = document.createElement('canvas');
-    canvas.width = width; canvas.height = height;
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-    const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!png) return null;
-    data = new Uint8Array(await png.arrayBuffer());
-    kind = 'png';
-  }
-  bitmap.close?.();
-  return { type: kind === 'jpeg' ? 'jpg' : kind as 'png' | 'jpg' | 'gif' | 'bmp', data, width, height };
+  const data = Buffer.from(match[2].replace(/\s/g, ''), 'base64');
+  const size = imageSize(data);
+  if (!size.width || !size.height) return null;
+  const kind = match[1].toLowerCase();
+  return { type: kind === 'jpeg' || kind === 'jpg' ? 'jpg' : kind as 'png' | 'gif' | 'bmp', data, width: size.width, height: size.height };
 }
 
 async function imageRun(img: HTMLImageElement, ctx: Context): Promise<ParagraphChild> {
@@ -151,12 +150,12 @@ async function imageRun(img: HTMLImageElement, ctx: Context): Promise<ParagraphC
 async function inlineRuns(nodes: Node[], style: RunStyle, ctx: Context): Promise<ParagraphChild[]> {
   const runs: ParagraphChild[] = [];
   for (const node of nodes) {
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (node.nodeType === TEXT_NODE) {
       const text = (node.textContent ?? '').replace(/[\t\n\r ]+/g, ' ').replace(/ /g, ' ');
       if (text) runs.push(new TextRun({ ...style, text }));
       continue;
     }
-    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    if (node.nodeType !== ELEMENT_NODE) continue;
     const el = node as HTMLElement;
     if (el.tagName === 'BR') { runs.push(new TextRun({ ...style, break: 1 })); continue; }
     if (el.tagName === 'IMG') { runs.push(await imageRun(el as HTMLImageElement, ctx)); continue; }
@@ -174,7 +173,7 @@ async function inlineRuns(nodes: Node[], style: RunStyle, ctx: Context): Promise
 
 /** Trims leading/trailing whitespace runs so empty markup does not create blank lines. */
 function hasContent(nodes: Node[]) {
-  return nodes.some(node => node.nodeType === Node.ELEMENT_NODE ? ['IMG', 'BR'].includes((node as Element).tagName) || (node as Element).querySelector('img') !== null || Boolean(node.textContent?.replace(/ /g, ' ').trim())
+  return nodes.some(node => node.nodeType === ELEMENT_NODE ? ['IMG', 'BR'].includes((node as Element).tagName) || (node as Element).querySelector('img') !== null || Boolean(node.textContent?.replace(/ /g, ' ').trim())
     : Boolean(node.textContent?.replace(/ /g, ' ').trim()));
 }
 
@@ -201,7 +200,7 @@ async function containerBlocks(el: Element, style: RunStyle, ctx: Context): Prom
     pending = [];
   };
   for (const child of Array.from(el.childNodes)) {
-    if (child.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((child as Element).tagName)) {
+    if (child.nodeType === ELEMENT_NODE && BLOCK_TAGS.has((child as Element).tagName)) {
       await flush();
       blocks.push(...await blockElement(child as HTMLElement, style, ctx));
     } else pending.push(child);
@@ -217,15 +216,15 @@ async function listBlocks(list: HTMLElement, style: RunStyle, ctx: Context, leve
   for (const item of Array.from(list.children).filter(child => child.tagName === 'LI')) {
     const inline: Node[] = [], nested: HTMLElement[] = [];
     for (const child of Array.from(item.childNodes)) {
-      if (child.nodeType === Node.ELEMENT_NODE && ['UL', 'OL'].includes((child as Element).tagName)) nested.push(child as HTMLElement);
+      if (child.nodeType === ELEMENT_NODE && ['UL', 'OL'].includes((child as Element).tagName)) nested.push(child as HTMLElement);
       else inline.push(child);
     }
     const numbering = { reference: ordered ? NUMBER_REFERENCE : BULLET_REFERENCE, level: Math.min(level, 4), ...(instance !== undefined ? { instance } : {}) };
     const itemCtx: Context = { ...ctx, paragraph: { ...ctx.paragraph, numbering, indentLeft: undefined } };
     // Inline content (and any block paragraphs such as <p> inside the item) keeps the item's bullet.
-    const blockChildren = inline.filter(node => node.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((node as Element).tagName));
+    const blockChildren = inline.filter(node => node.nodeType === ELEMENT_NODE && BLOCK_TAGS.has((node as Element).tagName));
     if (blockChildren.length) {
-      const wrapper = document.createElement('div');
+      const wrapper = list.ownerDocument.createElement('div');
       inline.forEach(node => wrapper.appendChild(node.cloneNode(true)));
       const converted = await containerBlocks(wrapper, style, itemCtx);
       blocks.push(...(converted.length ? converted : [new Paragraph({ numbering, children: [] })]));
@@ -237,17 +236,25 @@ async function listBlocks(list: HTMLElement, style: RunStyle, ctx: Context, leve
   return blocks;
 }
 
+// Table rows, cells and spans are read from the elements themselves (works with any DOM implementation).
+const spanOf = (cell: Element, name: 'colspan' | 'rowspan') => Math.max(1, Math.floor(Number(cell.getAttribute(name)) || 1));
+const cellsOf = (row: Element) => Array.from(row.children).filter(child => child.tagName === 'TD' || child.tagName === 'TH') as HTMLTableCellElement[];
+function rowsOf(table: Element): Element[] {
+  return Array.from(table.children).flatMap(child => child.tagName === 'TR' ? [child]
+    : ['THEAD', 'TBODY', 'TFOOT'].includes(child.tagName) ? Array.from(child.children).filter(row => row.tagName === 'TR') : []);
+}
+
 async function tableBlock(table: HTMLTableElement, style: RunStyle, ctx: Context): Promise<DocxBlock[]> {
-  const rows = Array.from(table.rows);
+  const rows = rowsOf(table);
   if (!rows.length) return [];
-  const columns = Math.max(1, ...rows.map(row => Array.from(row.cells).reduce((sum, cell) => sum + Math.max(1, cell.colSpan || 1), 0)));
+  const columns = Math.max(1, ...rows.map(row => cellsOf(row).reduce((sum, cell) => sum + spanOf(cell, 'colspan'), 0)));
   const tableWidth = ctx.widthTwips;
   const columnWidth = Math.floor(tableWidth / columns);
   const docRows = [];
   for (const row of rows) {
     const cells = [];
-    for (const cell of Array.from(row.cells)) {
-      const span = Math.max(1, cell.colSpan || 1);
+    for (const cell of cellsOf(row)) {
+      const span = spanOf(cell, 'colspan'), rowSpan = spanOf(cell, 'rowspan');
       const width = columnWidth * span;
       const header = cell.tagName === 'TH';
       const fill = cssColorToHex(cell.style?.backgroundColor) ?? (header ? 'EEF0FA' : undefined);
@@ -256,7 +263,7 @@ async function tableBlock(table: HTMLTableElement, style: RunStyle, ctx: Context
         children: content.length ? content : [new Paragraph({ children: [] })],
         width: { size: width, type: WidthType.DXA },
         columnSpan: span > 1 ? span : undefined,
-        rowSpan: cell.rowSpan > 1 ? cell.rowSpan : undefined,
+        rowSpan: rowSpan > 1 ? rowSpan : undefined,
         margins: CELL_MARGINS,
         verticalAlign: VerticalAlign.CENTER,
         ...(fill ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill } } : {}),
@@ -328,15 +335,17 @@ function plainTextBlocks(value: string, style: RunStyle, after: number): DocxBlo
 
 /**
  * Converts a Scope or Answer value (CKEditor HTML or older plain text) to Word paragraphs and tables.
- * The HTML is sanitized first, exactly as it is before being shown on screen.
+ * The HTML is sanitized first with the same rules used when Scope and answers are saved.
  * `inCell` uses tighter paragraph spacing for content placed inside a table cell.
  */
 export async function richTextToDocx(value: string | null | undefined, widthTwips: number, style: RunStyle = {}, options: { inCell?: boolean } = {}): Promise<DocxBlock[]> {
-  if (!value?.trim()) return [];
+  if (typeof value !== 'string' || !value.trim()) return [];
   const after = options.inCell ? 60 : 100;
   if (!isRichText(value)) return plainTextBlocks(value, style, after);
-  const doc = new DOMParser().parseFromString(`<body>${sanitizeScopeHtml(value)}</body>`, 'text/html');
-  return containerBlocks(doc.body, style, { widthTwips, after, nextListInstance: () => ++listInstance });
+  // No doctype: linkedom then places the content in <body> as expected.
+  const document = parser.parseFromString(`<html><body>${sanitizeScopeHtml(value)}</body></html>`, 'text/html') as unknown as Document;
+  return containerBlocks(document.body, style, { widthTwips, after, nextListInstance: () => ++listInstance });
 }
+const parser = new LinkedomParser();
 // Unique per numbered list across the whole document, so every list restarts at 1.
 let listInstance = 0;

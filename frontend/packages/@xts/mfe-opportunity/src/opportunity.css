@@ -539,6 +539,11 @@
 .opp-scope-editor .ck.ck-editor__main > .ck-editor__editable { background: hsl(var(--background)); color: hsl(var(--foreground)); }
 .opp-scope-editor .ck.ck-editor__editable.ck-read-only { background: hsl(var(--muted) / 0.4); }
 .opp-scope-editor--invalid .ck.ck-editor__main > .ck-editor__editable:not(.ck-focused) { border-color: rgb(251 191 36); }
+/* No edit permission: the read-only editor shows a "not allowed" cursor (text, links and images included). */
+.opp-scope-editor--locked .ck.ck-editor__main > .ck-editor__editable,
+.opp-scope-editor--locked .ck.ck-editor__main > .ck-editor__editable *,
+.opp-scope-editor--locked .ck.ck-toolbar,
+.opp-scope-editor--locked .ck.ck-toolbar * { cursor: not-allowed; }
 .opp-scope-editor .ck.ck-toolbar { border-top-left-radius: calc(var(--radius) - 2px); border-top-right-radius: calc(var(--radius) - 2px); }
 .dark .opp-scope-editor {
   --ck-color-base-background: hsl(var(--background)); --ck-color-base-foreground: hsl(var(--muted));

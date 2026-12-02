@@ -43,6 +43,8 @@ export interface OpportunityService {
   uploadAttachment(opportunityId: string, file: File, documentTitle?: string): Promise<SourceDocument>;
   deleteDocument(opportunityId: string, document: SourceDocument): Promise<void>;
   download(opportunityId: string | null, document: SourceDocument): Promise<Blob>;
+  /** The complete opportunity as a Word document, built by the opportunity service. */
+  opportunityReport?(opportunity: OpportunityDetail, estimationVersion: EstimationVersion | null): Promise<{ blob: Blob; fileName: string | null }>;
   extract(command: VersionCommand & { documentId: string }): Promise<OpportunityDetail>;
   extractionStatus(opportunityId: string, jobId: string, signal?: AbortSignal): Promise<OpportunityDetail>;
   estimationVersion?(opportunityId: string, estimationId: string): Promise<EstimationVersion>;
@@ -369,6 +371,23 @@ export const productionOpportunityService: OpportunityService = {
       throw new Error(typeof result?.message === 'string' ? result.message : 'Document download failed. Please try again.');
     }
     return response.blob();
+  },
+  async opportunityReport(opportunity, estimationVersion) {
+    const token = readDocumentToken();
+    // The page's own data is sent, so the server formats exactly what this user can see.
+    const response = await fetch(`${OPPORTUNITY_SERVICE_URL}/reports/opportunity-word?opportunityId=${encodeURIComponent(opportunity.id)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ opportunity, estimationVersion }),
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error(documentError(result, 'The Word document could not be created. Please try again.'));
+    }
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    const fileName = encoded ? decodeURIComponent(encoded) : /filename="([^"]+)"/i.exec(disposition)?.[1] ?? null;
+    return { blob: await response.blob(), fileName };
   },
   extract: () => unavailable('Question extraction'),
   extractionStatus: () => unavailable('Extraction status'),

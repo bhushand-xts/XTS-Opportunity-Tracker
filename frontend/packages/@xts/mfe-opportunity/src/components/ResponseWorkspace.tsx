@@ -54,7 +54,7 @@ function ResponseEditor({ opportunity, response, onSaved, formDirty, readOnly, o
     {formDirty && editable && <p className="opp-notice mb-3">Save opportunity edits before saving an answer. Your draft remains here.</p>}
     <div className="space-y-2">
       <Label id={answerId}>Answer</Label>
-      <ScopeEditor flushRef={flushAnswer} ariaLabel="Answer" value={editable ? answer : response.answer}
+      <ScopeEditor flushRef={flushAnswer} ariaLabel="Answer" value={editable ? answer : response.answer} locked={!editable}
         disabled={!editable || mutation.saving || formDirty}
         placeholder={editable ? 'Type your answer to this question…' : 'No answer saved yet.'}
         invalid={tooLarge} describedBy={tooLarge ? `${answerId}-size` : undefined}

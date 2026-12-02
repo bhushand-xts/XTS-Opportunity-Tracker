@@ -6,8 +6,8 @@ import { useOpportunityService } from '../services/OpportunityService';
 
 /**
  * Downloads the opportunity as a Word document ("Opportunity & RFP Response").
- * Built in the browser from the details already loaded for this user, so it contains
- * exactly what they are allowed to see; the Word library loads only when clicked.
+ * The opportunity service builds the .docx from the details already loaded for this user,
+ * so it contains exactly what they are allowed to see, and the browser receives a normal file.
  */
 export function DownloadOpportunityReport({ opportunity }: { opportunity: OpportunityDetail }) {
   const service = useOpportunityService();
@@ -15,6 +15,10 @@ export function DownloadOpportunityReport({ opportunity }: { opportunity: Opport
 
   async function download() {
     if (busy) return;
+    if (!service.opportunityReport) {
+      toast.error('Downloading opportunity details is not available.', { id: `opportunity-report-${opportunity.id}` });
+      return;
+    }
     setBusy(true);
     try {
       // Name, version and author of the selected estimate, when the user can see saved estimates.
@@ -23,19 +27,18 @@ export function DownloadOpportunityReport({ opportunity }: { opportunity: Opport
         const versions = await service.estimationVersions(opportunity.id).catch(() => [] as EstimationVersion[]);
         version = versions.find(item => item.isSelected) ?? null;
       }
-      const { buildOpportunityReport, opportunityReportFileName } = await import('../lib/opportunityWordReport');
-      const blob = await buildOpportunityReport({ opportunity, estimationVersion: version });
+      const { blob, fileName } = await service.opportunityReport(opportunity, version);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = opportunityReportFileName(opportunity);
+      link.download = fileName || `Opportunity_${opportunity.number || opportunity.id}_Opportunity_RFP_Report.docx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       console.error('Opportunity report download failed', error);
-      toast.error('The Word document could not be created. Please try again.', { id: `opportunity-report-${opportunity.id}` });
+      toast.error(error instanceof Error && error.message ? error.message : 'The Word document could not be created. Please try again.', { id: `opportunity-report-${opportunity.id}` });
     } finally {
       setBusy(false);
     }

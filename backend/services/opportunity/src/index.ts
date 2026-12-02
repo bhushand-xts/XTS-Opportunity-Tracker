@@ -13,6 +13,8 @@ import opportunityResolvers from './graphql/resolvers/opportunity.resolver';
 import { extractionRouter } from './extraction/routes';
 import cors from 'cors';
 import documentRoutes from './routes/document.routes';
+import { reportRoutes } from './routes/report.routes';
+import { warmUpReportBuilder } from './report/opportunityWordReport';
 import { canUploadDocument, canUploadOpportunityDocument, canViewOpportunityDocuments } from './services/opportunity.service';
 
 const documentFrontendOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:3000')
@@ -46,6 +48,8 @@ const schema = buildSubgraphSchema([
 
 async function start() {
   const app = express();
+  // Word report download: mounted before the global JSON parser because it accepts a larger body.
+  app.use('/reports', reportRoutes(documentFrontendOrigins));
   // Rich-text Scope saves can carry embedded images (scope itself is capped at 5 MB).
   app.use(express.json({ limit: '8mb' }));
   app.use(
@@ -124,9 +128,11 @@ async function start() {
   app.get('/health', (req, res) => res.json({ status: 'ok', service: 'opportunity' }));
   app.use('/api/question-extractions', extractionRouter);
 
-  app.listen(env.port, () =>
-    console.log('opportunity service ready on http://localhost:' + env.port + '/graphql')
-  );
+  app.listen(env.port, () => {
+    console.log('opportunity service ready on http://localhost:' + env.port + '/graphql');
+    // Prepare the Word report builder in the background so the first download is fast.
+    warmUpReportBuilder().catch(error => console.error('Word report warm-up failed:', error));
+  });
 }
 
 start().catch((err) => {

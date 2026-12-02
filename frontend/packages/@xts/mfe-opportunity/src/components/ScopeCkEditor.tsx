@@ -21,6 +21,8 @@ export interface ScopeCkEditorProps {
   describedBy?: string;
   /** Set by the editor: returns the latest HTML immediately if an update is still pending (else null). */
   flushRef?: MutableRefObject<(() => string | null) | null>;
+  /** The signed-in user has no edit permission here: shows a "not allowed" cursor over the editor. */
+  locked?: boolean;
 }
 
 const CONFIG: EditorConfig = {
@@ -61,9 +63,13 @@ const CONFIG: EditorConfig = {
 };
 
 /** The CKEditor 5 instance used for the Scope field. Loaded on demand by ScopeEditor. */
-export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, placeholder, describedBy, flushRef }: ScopeCkEditorProps) {
+export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, placeholder, describedBy, flushRef, locked }: ScopeCkEditorProps) {
   const editorRef = useRef<ClassicEditor | null>(null);
   const lastEmitted = useRef<string | null>(null);
+  // The saved value and the same content as CKEditor writes it back. They are equivalent but not
+  // always the same text (the server tidies HTML on save, older values are plain text), so without
+  // this, simply leaving the editor would report a change and show "Leave without saving?".
+  const loaded = useRef<{ value: string; html: string } | null>(null);
 
   // CKEditor only reads `data` once; apply outside changes (save result, reset, refresh) explicitly.
   useEffect(() => {
@@ -71,6 +77,9 @@ export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, p
     if (!editor || value === lastEmitted.current) return;
     const html = scopeToEditorHtml(value);
     if (editor.getData() !== html) editor.setData(html);
+    // setData raises a change event; that is not a user edit, so drop the pending update.
+    if (pending.current !== null) { window.clearTimeout(pending.current); pending.current = null; }
+    loaded.current = { value, html: editor.getData() };
     lastEmitted.current = value;
   }, [value]);
 
@@ -91,7 +100,9 @@ export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, p
     if (pending.current !== null) { window.clearTimeout(pending.current); pending.current = null; }
     const editor = editorRef.current;
     if (!editor) return null;
-    const html = editor.getData();
+    const data = editor.getData();
+    // Unedited content is reported as the saved value itself, so it never counts as a change.
+    const html = loaded.current && data === loaded.current.html ? loaded.current.value : data;
     if (html !== lastEmitted.current) { lastEmitted.current = html; onChangeRef.current(html); }
     return html;
   };
@@ -101,7 +112,8 @@ export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, p
   useEffect(() => () => { if (pending.current !== null) emit(); if (flushRef) flushRef.current = null; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [config] = useState<EditorConfig>(() => ({ ...CONFIG, placeholder, initialData: scopeToEditorHtml(value) }));
 
-  return <div className={cn('opp-scope-editor rounded-md', invalid && 'opp-scope-editor--invalid')}>
+  return <div className={cn('opp-scope-editor rounded-md', invalid && 'opp-scope-editor--invalid', locked && 'opp-scope-editor--locked')}
+    title={locked ? 'You do not have permission to edit this.' : undefined}>
     <CKEditor
       editor={ClassicEditor}
       config={config}
@@ -109,6 +121,7 @@ export function ScopeCkEditor({ value, onChange, disabled, invalid, ariaLabel, p
       onReady={editor => {
         editorRef.current = editor;
         lastEmitted.current = value;
+        loaded.current = { value, html: editor.getData() };
         const root = editor.editing.view.document.getRoot();
         if (root) editor.editing.view.change(writer => {
           writer.setAttribute('aria-label', ariaLabel, root);
