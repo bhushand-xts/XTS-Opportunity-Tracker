@@ -859,6 +859,8 @@ export function AppShell({ actions, children }: { actions?: ReactNode; children:
           <header className="relative z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3 sm:gap-4 sm:px-5">
             <MobileSidebarTrigger />
             <h1 className="min-w-0 truncate text-[15px] font-semibold tracking-tight">{pageTitle}</h1>
+            {/* Pages can place a control beside the title here (the dashboard's financial year). */}
+            <div id="page-title-addon" className="flex shrink-0 items-center empty:hidden" />
             <div className="flex shrink-0 items-center gap-1 ml-auto">
               {actions}
               <OpportunityCreateShortcut />

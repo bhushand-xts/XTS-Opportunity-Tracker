@@ -1,4 +1,5 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { gql, useQuery } from "@apollo/client";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
@@ -9,6 +10,7 @@ import {
   Ban,
   BarChart3,
   Building2,
+  CalendarDays,
   Clock,
   Handshake,
   Layers,
@@ -24,6 +26,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Progress } from "./ui/progress";
 import { ScrollArea } from "./ui/scroll-area";
 import { Skeleton } from "./ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
@@ -146,7 +149,18 @@ const FY_MONTH_LABELS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
 // India's financial year: Apr 1 – Mar 31. Indexing off the FY's start month
 // (not the calendar month) keeps "month 0" = April everywhere below.
 function currentFinancialYear(reference = new Date()) {
-  const startYear = reference.getMonth() >= 3 ? reference.getFullYear() : reference.getFullYear() - 1;
+  return financialYear(reference.getMonth() >= 3 ? reference.getFullYear() : reference.getFullYear() - 1);
+}
+
+// The current FY plus the three before it. Built from today's date, so the
+// new year is added (and the oldest dropped) automatically every April 1.
+const PREVIOUS_FINANCIAL_YEARS = 3;
+function financialYearOptions(reference = new Date()) {
+  const { startYear } = currentFinancialYear(reference);
+  return Array.from({ length: PREVIOUS_FINANCIAL_YEARS + 1 }, (_, index) => financialYear(startYear - index));
+}
+
+function financialYear(startYear: number) {
   const start = new Date(startYear, 3, 1, 0, 0, 0, 0);
   // Use the following April as an exclusive bound. That includes all of
   // March 31, even if the database timestamp has sub-millisecond precision.
@@ -208,8 +222,7 @@ function estimate(opportunity: ReportOpportunity) {
   return opportunity.submittedEstimateUsd ?? 0;
 }
 
-function buildReportMetrics(opportunities: ReportOpportunity[], users: ReportUser[], stages: ReportStage[]) {
-  const fy = currentFinancialYear();
+function buildReportMetrics(opportunities: ReportOpportunity[], users: ReportUser[], stages: ReportStage[], fy = currentFinancialYear()) {
   const active = opportunities.filter(
     (opportunity) => opportunity.isActive !== false && isWithinFinancialYear(opportunity.createdDt, fy)
   );
@@ -326,7 +339,8 @@ function buildReportMetrics(opportunities: ReportOpportunity[], users: ReportUse
     const fyMonthIndex = (new Date(opportunity.createdDt).getMonth() + 9) % 12; // 0 = Apr
     monthCounts[fyMonthIndex] += 1;
   }
-  const elapsedMonths = ((new Date().getMonth() + 9) % 12) + 1;
+  // A past FY shows all twelve months; the current one stops at this month.
+  const elapsedMonths = fy.startYear === currentFinancialYear().startYear ? ((new Date().getMonth() + 9) % 12) + 1 : 12;
   // Labelled with the two-digit year, e.g. "Nov 26" — Apr–Dec fall in the
   // FY's start year, Jan–Mar in the next one.
   const createdPerMonth = FY_MONTH_LABELS.slice(0, elapsedMonths).map((month, index) => ({
@@ -916,10 +930,16 @@ export function DashboardContent() {
   const { data, loading, error } = useQuery(REPORTS_QUERY, { fetchPolicy: "cache-and-network" });
   const navigate = useNavigate();
   const { hasMenuAccess } = useAuth();
+  // Financial year filter: defaults to the current FY.
+  const yearOptions = useMemo(() => financialYearOptions(), []);
+  const [selectedStartYear, setSelectedStartYear] = useState(() => yearOptions[0].startYear);
+  const selectedYear = yearOptions.find((option) => option.startYear === selectedStartYear) ?? yearOptions[0];
+  const [titleAddon, setTitleAddon] = useState<HTMLElement | null>(null);
+  useEffect(() => setTitleAddon(document.getElementById("page-title-addon")), []);
 
   const metrics = useMemo(
-    () => buildReportMetrics(data?.opportunities ?? [], data?.userList ?? [], data?.stagesList ?? []),
-    [data]
+    () => buildReportMetrics(data?.opportunities ?? [], data?.userList ?? [], data?.stagesList ?? [], selectedYear),
+    [data, selectedYear]
   );
   // The top-bar title carries the period (fyLabel comes from today's date, so
   // it is correct even before the data loads and rolls over each April).
@@ -952,6 +972,22 @@ export function DashboardContent() {
       className="space-y-6 p-6 lg:p-8"
       style={{ background: "linear-gradient(160deg, hsl(var(--stage-1) / 0.05), transparent 35%, hsl(var(--stage-5) / 0.05))" }}
     >
+      {/* Financial year picker, shown in the top bar next to the page title. */}
+      {titleAddon && createPortal(
+        <Select value={String(selectedYear.startYear)} onValueChange={(value) => setSelectedStartYear(Number(value))}>
+          <SelectTrigger className="h-8 w-auto gap-2 whitespace-nowrap bg-card px-2.5 font-medium [&>span]:line-clamp-none [&>span]:overflow-visible" aria-label="Financial year">
+            <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start">
+            {yearOptions.map((option) => (
+              <SelectItem key={option.startYear} value={String(option.startYear)}>{option.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>,
+        titleAddon
+      )}
+
       {/* Wide layouts only once the screen has room for them (large monitors);
           laptops at 100% zoom get fewer, wider columns so nothing is cut off. */}
       <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 min-[1600px]:grid-cols-6">
