@@ -92,6 +92,11 @@ interface BackendClient {
   city: string | null; state: string | null; country: string | null; streetAddress: string | null; contacts: BackendContact[];
 }
 
+/** Tells the app shell to refresh the "My Pending Work" count after a workflow change. */
+export const PENDING_WORK_CHANGED_EVENT = 'xts:pending-work-changed';
+function notifyPendingWorkChanged() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PENDING_WORK_CHANGED_EVENT));
+}
 function page<T>(nodes: T[]): Page<T> { return { nodes, totalCount: nodes.length, endCursor: null, hasNextPage: false }; }
 function user(id: number | null | undefined, directory: DirectoryUser[]): DirectoryUser | null {
   return id ? directory.find(entry => entry.id === String(id)) ?? { id: String(id), name: 'User details unavailable', email: '', roles: [], active: false } : null;
@@ -258,10 +263,12 @@ export const productionOpportunityService: OpportunityService = {
     if (command.id) {
       const { data } = await client.mutate<{ updateOpportunity: BackendOpportunity }>({ mutation: UPDATE_OPPORTUNITY, variables: { opportunityId: Number(command.id), input: saveInput(command) } });
       if (!data?.updateOpportunity) throw new Error('Opportunity was not saved.');
+      notifyPendingWorkChanged(); // saving corrections can send it back for review
       return productionOpportunityService.detail(command.id);
     }
     const { data } = await client.mutate<{ createOpportunity: BackendOpportunity }>({ mutation: CREATE_OPPORTUNITY, variables: { input: saveInput(command) } });
     if (!data?.createOpportunity) throw new Error('Opportunity was not created.');
+    notifyPendingWorkChanged();
     return productionOpportunityService.detail(String(data.createOpportunity.opportunityId));
   },
   async clients(search) {
@@ -479,6 +486,7 @@ export const productionOpportunityService: OpportunityService = {
       errorPolicy: 'none',
     });
     if (!data?.transitionOpportunity?.opportunityId) throw new Error('No saved decision was returned. Refresh before retrying.');
+    notifyPendingWorkChanged();
     return productionOpportunityService.detail(String(data.transitionOpportunity.opportunityId));
   },
   async lookups() {

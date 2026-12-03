@@ -226,7 +226,7 @@ function containsRoute(menu: NavMenuNode, pathname: string): boolean {
 }
 
 /** " (n)" after the My Pending Work menu: the same opportunities that page lists.
- * Shown only where that menu is already visible; refreshed on navigation and every minute. */
+ * Shown only where that menu is already visible; refreshed on navigation, after workflow actions and every minute. */
 function PendingWorkCount({ pathname }: { pathname: string }) {
   const { data, error, refetch } = useQuery<{ opportunities: { opportunityId: number }[] }>(GET_MY_PENDING_WORK_COUNT, {
     fetchPolicy: "no-cache", pollInterval: 60_000,
@@ -237,6 +237,12 @@ function PendingWorkCount({ pathname }: { pathname: string }) {
     firstPath.current = "";
     void refetch().catch(() => undefined);
   }, [pathname, refetch]);
+  // The opportunity app fires this right after an approve / reject / other action succeeds.
+  useEffect(() => {
+    const refresh = () => void refetch().catch(() => undefined);
+    window.addEventListener("xts:pending-work-changed", refresh);
+    return () => window.removeEventListener("xts:pending-work-changed", refresh);
+  }, [refetch]);
   if (error || !data) return null;
   const count = data.opportunities.length;
   return (
